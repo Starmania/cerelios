@@ -14,15 +14,15 @@ public class ReferundumTest {
     Instant debut = Instant.parse("2026-10-09T10:15:30.00Z");
     Instant fin = debut.plusSeconds(5);
 
-    class HorlogeControle extends Clock{
+    class HorlogeControle extends Clock {
 
         Instant instant;
 
-        public HorlogeControle(Instant mtn){
+        public HorlogeControle(Instant mtn) {
             instant = mtn;
         }
 
-        public void regleHorloge(Instant mtn){
+        public void regleHorloge(Instant mtn) {
             instant = mtn;
         }
 
@@ -30,11 +30,11 @@ public class ReferundumTest {
             return this.instant;
         }
 
-        public ZoneId getZone(){
+        public ZoneId getZone() {
             return ZoneOffset.UTC;
         }
 
-        public Clock withZone(ZoneId zone){
+        public Clock withZone(ZoneId zone) {
             return this;
         }
 
