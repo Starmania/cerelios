@@ -1,27 +1,132 @@
 package fr.cerelios.urne;
 
+import fr.cerelios.crypto.Elgamal;
+import fr.cerelios.crypto.Elgamal.Chiffre;
+import fr.cerelios.crypto.Groupe;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import org.jetbrains.annotations.TestOnly;
 
-import java.time.Clock;
-import java.time.Instant;
-
+/**
+ * Urne d'un référendum : recueille les bulletins chiffrés jusqu'à la date de fin, puis se clôt
+ * d'elle-même. Aucune fonction ne permet de l'arrêter plus tôt (dossier d'analyse, §4.7).
+ *
+ * <p>À la clôture, la liste définitive des bulletins et leur agrégat sont publiés, et les
+ * scrutateurs sont sollicités pour déchiffrer l'agrégat. Avant, l'agrégat n'existe pas : rien ne
+ * peut être déchiffré (attaque A9).
+ */
 public class Referundum {
 
-    private Instant dateFin;
-    Clock horloge;
-
-    public Referundum(Instant dateFin) {
-        this(dateFin, Clock.systemUTC());
+    /** Sollicités une seule fois, à la clôture, pour déchiffrer l'agrégat. */
+    public interface Scrutateurs {
+        void depouiller(Chiffre agregat);
     }
 
-    public boolean verifFini() {
-        return Instant.now(horloge).isAfter(dateFin);
+    // Un seul fil, partagé par tous les référendums, qui les clôt à leur date de fin.
+    private static final ScheduledExecutorService MINUTERIE =
+            Executors.newSingleThreadScheduledExecutor(
+                    tache -> {
+                        Thread fil = new Thread(tache, "clôture des référendums");
+                        fil.setDaemon(true);
+                        return fil;
+                    });
+
+    private final Groupe groupe;
+    private final Instant dateFin;
+    private final Clock horloge;
+    private final Scrutateurs scrutateurs;
+
+    private final List<Chiffre> bulletins = new ArrayList<>();
+    private boolean clos;
+    // Calculé à la clôture seulement ; reste nul si aucun bulletin n'a été reçu.
+    private Chiffre agregat;
+
+    /** Ouvre le référendum jusqu'à {@code dateFin}, où il sera clos automatiquement. */
+    public Referundum(Groupe groupe, Instant dateFin, Scrutateurs scrutateurs) {
+        this(groupe, dateFin, scrutateurs, Clock.systemUTC());
+        // Une milliseconde de plus : la clôture a lieu strictement après la date de fin.
+        long delai = Math.max(0, Duration.between(horloge.instant(), dateFin).toMillis() + 1);
+        MINUTERIE.schedule(this::verifFini, delai, TimeUnit.MILLISECONDS);
     }
 
     @TestOnly
-    Referundum(Instant dateFin, Clock horloge) {
-        this.dateFin = dateFin;
-        this.horloge = horloge;
+    Referundum(Groupe groupe, Instant dateFin, Scrutateurs scrutateurs, Clock horloge) {
+        this.groupe = Objects.requireNonNull(groupe, "groupe");
+        this.dateFin = Objects.requireNonNull(dateFin, "dateFin");
+        this.scrutateurs = Objects.requireNonNull(scrutateurs, "scrutateurs");
+        this.horloge = Objects.requireNonNull(horloge, "horloge");
     }
 
+    /** Vrai une fois la date de fin passée ; clôt le référendum si ce n'est pas encore fait. */
+    public synchronized boolean verifFini() {
+        if (!clos && Instant.now(horloge).isAfter(dateFin)) {
+            cloturer();
+        }
+        return clos;
+    }
+
+    /**
+     * Dépose un bulletin chiffré dans l'urne.
+     *
+     * @throws IllegalStateException si le référendum est clos : le bulletin n'est pas enregistré
+     * @throws IllegalArgumentException si le bulletin est hors du sous-groupe d'ordre q
+     */
+    public synchronized void deposer(Chiffre bulletin) {
+        if (verifFini()) {
+            throw new IllegalStateException("Référendum clos : bulletin refusé");
+        }
+        // Vérifié dès le dépôt, pour qu'un bulletin invalide ne fasse pas échouer l'agrégation.
+        if (!groupe.contient(bulletin.u()) || !groupe.contient(bulletin.v())) {
+            throw new IllegalArgumentException("Bulletin hors du sous-groupe d'ordre q");
+        }
+        bulletins.add(bulletin);
+    }
+
+    /**
+     * Liste définitive des bulletins chiffrés, publiée à la clôture.
+     *
+     * @throws IllegalStateException tant que le référendum n'est pas clos
+     */
+    public synchronized List<Chiffre> bulletins() {
+        exigerClos();
+        return List.copyOf(bulletins);
+    }
+
+    /**
+     * Agrégat des bulletins, publié à la clôture ; vide si aucun bulletin n'a été reçu.
+     *
+     * @throws IllegalStateException tant que le référendum n'est pas clos
+     */
+    public synchronized Optional<Chiffre> agregat() {
+        exigerClos();
+        return Optional.ofNullable(agregat);
+    }
+
+    private void exigerClos() {
+        if (!verifFini()) {
+            throw new IllegalStateException("Référendum en cours : rien n'est publié avant sa date de fin");
+        }
+    }
+
+    private void cloturer() {
+        clos = true;
+        if (bulletins.isEmpty()) {
+            // Rien à déchiffrer : les scrutateurs ne sont pas sollicités.
+            return;
+        }
+        Chiffre somme = bulletins.get(0);
+        for (Chiffre bulletin : bulletins.subList(1, bulletins.size())) {
+            somme = Elgamal.agrege(groupe, somme, bulletin);
+        }
+        agregat = somme;
+        scrutateurs.depouiller(agregat);
+    }
 }

@@ -1,15 +1,32 @@
 package fr.cerelios.urne;
 
-import java.time.Clock;
-import java.time.Instant;
-import java.time.ZoneOffset;
-import java.time.ZoneId;
-
-import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-public class ReferundumTest {
+import fr.cerelios.crypto.DechiffrementImpossibleException;
+import fr.cerelios.crypto.Elgamal;
+import fr.cerelios.crypto.Elgamal.Chiffre;
+import fr.cerelios.crypto.Elgamal.PaireDeCles;
+import fr.cerelios.crypto.Groupe;
+import java.math.BigInteger;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import org.junit.jupiter.api.Test;
+
+class ReferundumTest {
+
+    private static final Groupe GROUPE = Groupe.RFC_3526;
+    private static final PaireDeCles CLES = Elgamal.keyGen(GROUPE);
 
     Instant debut = Instant.parse("2026-10-09T10:15:30.00Z");
     Instant fin = debut.plusSeconds(5);
@@ -37,12 +54,23 @@ public class ReferundumTest {
         public Clock withZone(ZoneId zone) {
             return this;
         }
-
     }
 
     HorlogeControle horloge = new HorlogeControle(debut);
 
-    Referundum r = new Referundum(fin, horloge);
+    // Agrégats reçus par les scrutateurs, un par sollicitation.
+    List<Chiffre> sollicitations = new ArrayList<>();
+
+    Referundum r = new Referundum(GROUPE, fin, sollicitations::add, horloge);
+
+    private static Chiffre vote(int choix) {
+        return Elgamal.encrypt(GROUPE, CLES.publique(), choix);
+    }
+
+    private static int depouiller(Chiffre agregat, int borne) throws DechiffrementImpossibleException {
+        BigInteger partiel = Elgamal.dechiffrementPartiel(GROUPE, agregat, CLES.secrete());
+        return Elgamal.decrypt(GROUPE, agregat, List.of(partiel), borne);
+    }
 
     @Test
     void ReferundumPasFini() {
@@ -57,4 +85,76 @@ public class ReferundumTest {
         assertTrue(r.verifFini());
     }
 
+    // Critère d'acceptation 1 d'US-15.
+    @Test
+    void aLaDateDeFinLUrnePublieLesBulletinsEtLAgregatPuisSolliciteLesScrutateurs()
+            throws DechiffrementImpossibleException {
+        List<Chiffre> votes = List.of(vote(1), vote(0), vote(1));
+        votes.forEach(r::deposer);
+
+        horloge.regleHorloge(fin.plusSeconds(1));
+
+        assertThrows(IllegalStateException.class, () -> r.deposer(vote(1)));
+        assertEquals(votes, r.bulletins());
+        Chiffre agregat = r.agregat().orElseThrow();
+        assertEquals(List.of(agregat), sollicitations);
+        assertEquals(2, depouiller(agregat, votes.size()));
+    }
+
+    @Test
+    void lesScrutateursNeSontSollicitesQuUneFois() {
+        r.deposer(vote(1));
+        horloge.regleHorloge(fin.plusSeconds(1));
+
+        r.verifFini();
+        r.agregat();
+        r.verifFini();
+
+        assertEquals(1, sollicitations.size());
+    }
+
+    // Critère d'acceptation 3 d'US-15.
+    @Test
+    void sansBulletinLeReferendumEstClosSansSolliciterLesScrutateurs() {
+        horloge.regleHorloge(fin.plusSeconds(1));
+
+        assertTrue(r.verifFini());
+        assertEquals(List.of(), r.bulletins());
+        assertEquals(Optional.empty(), r.agregat());
+        assertTrue(sollicitations.isEmpty());
+    }
+
+    // Critère d'acceptation 4 d'US-15 : parade à l'attaque A9.
+    @Test
+    void rienNEstPublieNiDechiffrableAvantLaCloture() {
+        r.deposer(vote(1));
+        horloge.regleHorloge(fin);
+
+        assertThrows(IllegalStateException.class, r::bulletins);
+        assertThrows(IllegalStateException.class, r::agregat);
+        assertTrue(sollicitations.isEmpty());
+    }
+
+    @Test
+    void unBulletinHorsDuSousGroupeEstRefuse() {
+        Chiffre invalide = new Chiffre(BigInteger.ZERO, BigInteger.ZERO);
+
+        assertThrows(IllegalArgumentException.class, () -> r.deposer(invalide));
+
+        horloge.regleHorloge(fin.plusSeconds(1));
+        assertEquals(List.of(), r.bulletins());
+    }
+
+    // La clôture a lieu à la date de fin sans que personne n'interroge l'urne.
+    @Test
+    void leReferendumSeClotSeulALaDateDeFin() {
+        CompletableFuture<Chiffre> sollicitation = new CompletableFuture<>();
+        Referundum reel =
+                new Referundum(GROUPE, Instant.now().plusMillis(200), sollicitation::complete);
+        reel.deposer(vote(1));
+
+        Chiffre agregat = assertTimeoutPreemptively(Duration.ofSeconds(5), () -> sollicitation.get());
+
+        assertEquals(reel.agregat(), Optional.of(agregat));
+    }
 }
