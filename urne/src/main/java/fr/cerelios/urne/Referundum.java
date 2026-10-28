@@ -3,10 +3,12 @@ package fr.cerelios.urne;
 import fr.cerelios.crypto.Elgamal;
 import fr.cerelios.crypto.Elgamal.Chiffre;
 import fr.cerelios.crypto.Groupe;
+import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -26,7 +28,7 @@ import org.jetbrains.annotations.TestOnly;
  * <p>Chaque électeur ne vote qu'une fois : la liste d'émargement, tenue à part des bulletins,
  * refuse un second dépôt.
  *
- * <p>À la clôture, la liste définitive des bulletins et leur agrégat sont publiés, et les
+ * <p>À la clôture, la liste définitive des bulletins, mélangée, et leur agrégat sont publiés, et les
  * scrutateurs sont sollicités pour déchiffrer l'agrégat. Avant, l'agrégat n'existe pas : rien ne
  * peut être déchiffré (attaque A9).
  */
@@ -38,6 +40,7 @@ public class Referundum {
     }
 
     private static final Logger JOURNAL = Logger.getLogger(Referundum.class.getName());
+    private static final SecureRandom ALEA = new SecureRandom();
 
     // Un seul fil, partagé par tous les référendums, qui les clôt à leur date de fin.
     private static final ScheduledExecutorService MINUTERIE =
@@ -142,7 +145,8 @@ public class Referundum {
     }
 
     /**
-     * Liste définitive des bulletins chiffrés, publiée à la clôture.
+     * Liste définitive des bulletins chiffrés, publiée à la clôture dans un ordre aléatoire, sans
+     * lien avec l'ordre de dépôt.
      *
      * @throws IllegalStateException tant que le référendum n'est pas clos
      */
@@ -178,6 +182,9 @@ public class Referundum {
     /** Clôt le référendum ; renvoie l'agrégat à faire dépouiller, nul s'il n'y en a pas. */
     private Chiffre cloturer() {
         clos = true;
+        // Dans l'ordre d'arrivée, un bulletin se rapprocherait de l'heure de connexion de son électeur.
+        // Un aléa cryptographique, pour que l'ordre de dépôt ne puisse pas être reconstitué.
+        Collections.shuffle(bulletins, ALEA);
         if (bulletins.isEmpty()) {
             // Rien à déchiffrer : les scrutateurs ne sont pas sollicités.
             return null;

@@ -2,6 +2,7 @@ package fr.cerelios.urne;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -20,6 +21,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import org.junit.jupiter.api.Test;
@@ -116,7 +118,7 @@ class ReferundumTest {
         horloge.regleHorloge(fin.plusSeconds(1));
 
         assertThrows(IllegalStateException.class, () -> r.deposer("retardataire", vote(1)));
-        assertEquals(votes, r.bulletins());
+        assertEquals(Set.copyOf(votes), Set.copyOf(r.bulletins()));
         Chiffre agregat = r.agregat().orElseThrow();
         assertEquals(List.of(agregat), sollicitations);
         assertEquals(2, depouiller(agregat, votes.size()));
@@ -189,6 +191,23 @@ class ReferundumTest {
 
         horloge.regleHorloge(fin.plusSeconds(1));
         assertEquals(List.of(valide), r.bulletins());
+    }
+
+    // Avec 20 bulletins, retrouver l'ordre de dépôt par hasard a une chance sur 20! (environ 10^-18).
+    @Test
+    void lesBulletinsSontPubliesDansUnOrdreSansLienAvecLeDepot() {
+        List<Chiffre> deposes = new ArrayList<>();
+        for (int i = 0; i < 20; i++) {
+            Chiffre bulletin = vote(i % 2);
+            r.deposer("electeur" + i, bulletin);
+            deposes.add(bulletin);
+        }
+
+        horloge.regleHorloge(fin.plusSeconds(1));
+
+        List<Chiffre> publies = r.bulletins();
+        assertEquals(Set.copyOf(deposes), Set.copyOf(publies));
+        assertNotEquals(deposes, publies);
     }
 
     @Test
