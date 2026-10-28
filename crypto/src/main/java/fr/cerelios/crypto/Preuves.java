@@ -1,5 +1,6 @@
 package fr.cerelios.crypto;
 
+import fr.cerelios.crypto.Elgamal.Chiffre;
 import fr.cerelios.crypto.Elgamal.PaireDeCles;
 import java.math.BigInteger;
 
@@ -17,7 +18,11 @@ public final class Preuves {
     /** Preuve de Schnorr : connaissance de x tel que y = g^x mod p. */
     public record PreuveSchnorr(BigInteger defi, BigInteger reponse) {}
 
+    /** Preuve de Chaum-Pedersen : d = u^x pour le même x que y = g^x. */
+    public record PreuveDechiffrement(BigInteger defi, BigInteger reponse) {}
+
     private static final String SCHNORR = "cerelios/schnorr/";
+    private static final String DECHIFFREMENT = "cerelios/dechiffrement/";
 
     /**
      * Prouve la connaissance de la partie secrète de {@code cles}, sans la révéler. Un scrutateur
@@ -43,6 +48,46 @@ public final class Preuves {
         BigInteger a =
                 groupe.g().modPow(preuve.reponse(), p).multiply(y.modPow(preuve.defi(), p)).mod(p);
         return preuve.defi().equals(groupe.defi(SCHNORR + contexte, y, a));
+    }
+
+    /**
+     * Prouve qu'un déchiffrement partiel u^x a été calculé avec la part secrète de {@code cles}
+     * (Chaum-Pedersen : log_g y = log_u d). Sans cette preuve, un scrutateur pourrait faire
+     * publier le résultat de son choix.
+     */
+    public static PreuveDechiffrement prouverDechiffrement(
+            Groupe groupe, PaireDeCles cles, Chiffre chiffre, String contexte) {
+        BigInteger p = groupe.p();
+        BigInteger w = groupe.tirerExposant();
+        BigInteger d = chiffre.u().modPow(cles.secrete(), p);
+        BigInteger a = groupe.g().modPow(w, p);
+        BigInteger b = chiffre.u().modPow(w, p);
+        BigInteger c = groupe.defi(DECHIFFREMENT + contexte, cles.publique(), chiffre.u(), d, a, b);
+        return new PreuveDechiffrement(c, w.subtract(c.multiply(cles.secrete())).mod(groupe.q()));
+    }
+
+    /** Vérifie que {@code partiel} vaut u^x, x étant la part secrète de {@code clePublique}. */
+    public static boolean verifierDechiffrement(
+            Groupe groupe,
+            BigInteger clePublique,
+            Chiffre chiffre,
+            BigInteger partiel,
+            PreuveDechiffrement preuve,
+            String contexte) {
+        if (!groupe.contient(clePublique)
+                || !groupe.contient(chiffre.u())
+                || !groupe.contient(partiel)
+                || !exposantValide(groupe, preuve.defi(), preuve.reponse())) {
+            return false;
+        }
+        BigInteger p = groupe.p();
+        BigInteger s = preuve.reponse();
+        BigInteger c = preuve.defi();
+        // g^s · y^c = g^w et u^s · d^c = u^w : on retrouve les deux engagements.
+        BigInteger a = groupe.g().modPow(s, p).multiply(clePublique.modPow(c, p)).mod(p);
+        BigInteger b = chiffre.u().modPow(s, p).multiply(partiel.modPow(c, p)).mod(p);
+        return c.equals(
+                groupe.defi(DECHIFFREMENT + contexte, clePublique, chiffre.u(), partiel, a, b));
     }
 
     private static boolean exposantValide(Groupe groupe, BigInteger... exposants) {

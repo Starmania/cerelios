@@ -131,9 +131,9 @@ public final class Elgamal {
      * Combine les déchiffrements partiels de tous les scrutateurs et retrouve la somme des votes :
      * g^somme = v / (produit des u^x) mod p, la somme étant cherchée de 0 à {@code borne}.
      *
-     * <p>Les déchiffrements partiels ne sont pas vérifiés. Un scrutateur qui forge le sien fait
-     * renvoyer la somme de son choix, sans erreur : seule une preuve jointe à chaque déchiffrement
-     * partiel l'en empêcherait.
+     * <p>Les déchiffrements partiels ne sont pas vérifiés ici. Un scrutateur qui forge le sien fait
+     * renvoyer la somme de son choix, sans erreur : chacun doit d'abord être accepté avec sa preuve
+     * ({@link Preuves#verifierDechiffrement}).
      *
      * @throws IllegalArgumentException si un déchiffrement partiel est nul modulo p
      * @throws DechiffrementImpossibleException si aucune somme de 0 à {@code borne} ne convient :
