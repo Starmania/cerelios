@@ -23,14 +23,14 @@ public class ChoixReferendumController {
     private static final boolean TEST_LISTE_VIDE = false;
 
     private final String identifiant;
-    private final Runnable surRetour;
+    private final Runnable surDeconnexion;
     private final Consumer<ReferendumAffiche> surChoix;
     private final ListView<ReferendumAffiche> liste = new ListView<>();
     private final Label message = new Label();
 
-    public ChoixReferendumController(String identifiant, Runnable surRetour,Consumer<ReferendumAffiche> surChoix) {
+    public ChoixReferendumController(String identifiant, Runnable surDeconnexion, Consumer<ReferendumAffiche> surChoix) {
         this.identifiant = identifiant;
-        this.surRetour = surRetour;
+        this.surDeconnexion = surDeconnexion;
         this.surChoix = surChoix;
     }
 
@@ -50,10 +50,10 @@ public class ChoixReferendumController {
         choisir.disableProperty().bind(liste.getSelectionModel().selectedItemProperty().isNull());
         choisir.setOnAction(e -> choisir());
 
-        Button retour = new Button("Retour");
-        retour.setOnAction(e -> surRetour.run());
+        Button deconnexion = new Button("Déconnexion");
+        deconnexion.setOnAction(e -> surDeconnexion.run());
 
-        HBox boutons = new HBox(10, retour, choisir);
+        HBox boutons = new HBox(10, deconnexion, choisir);
         boutons.setAlignment(Pos.CENTER_RIGHT);
 
         VBox racine = new VBox(10, new Label("Connecté : " + identifiant),

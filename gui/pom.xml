@@ -11,7 +11,12 @@
     </parent>
 
     <artifactId>gui</artifactId>
-    <description>Interface JavaFX : connexion et choix du référendum</description>
+    <description>Interface JavaFX : une application par rôle</description>
+
+    <properties>
+        <!-- Application lancée par javafx:run, choisie par profil : -Pelecteur (défaut), -Pscrutateur -->
+        <gui.mainClass>fr.cerelios.gui.electeur.ElecteurApp</gui.mainClass>
+    </properties>
 
     <dependencies>
         <dependency>
@@ -32,9 +37,24 @@
                 <artifactId>javafx-maven-plugin</artifactId>
                 <version>0.0.8</version>
                 <configuration>
-                    <mainClass>fr.cerelios.gui.MainApp</mainClass>
+                    <mainClass>${gui.mainClass}</mainClass>
                 </configuration>
             </plugin>
         </plugins>
     </build>
+
+    <profiles>
+        <profile>
+            <id>electeur</id>
+            <properties>
+                <gui.mainClass>fr.cerelios.gui.electeur.ElecteurApp</gui.mainClass>
+            </properties>
+        </profile>
+        <profile>
+            <id>scrutateur</id>
+            <properties>
+                <gui.mainClass>fr.cerelios.gui.scrutateur.ScrutateurApp</gui.mainClass>
+            </properties>
+        </profile>
+    </profiles>
 </project>

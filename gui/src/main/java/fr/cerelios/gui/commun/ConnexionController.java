@@ -12,7 +12,7 @@ import javafx.scene.layout.GridPane;
 
 import fr.cerelios.protocole.messages.RoleCompte;
 import java.util.Set;
-import java.util.function.BiConsumer;
+import java.util.function.Consumer;
 
 /** Écran de connexion : identifiant + mot de passe + bouton. */
 public class ConnexionController {
@@ -20,9 +20,12 @@ public class ConnexionController {
     private final TextField identifiant = new TextField();
     private final PasswordField motDePasse = new PasswordField();
     private final Label message = new Label();
-    private final BiConsumer<String, Set<RoleCompte>> surConnexionReussie;
+    private final RoleCompte roleRequis;
+    private final Consumer<String> surConnexionReussie;
 
-    public ConnexionController(BiConsumer<String, Set<RoleCompte>> surConnexionReussie) {
+    /** Seul un compte qui a {@code roleRequis} passe la connexion. */
+    public ConnexionController(RoleCompte roleRequis, Consumer<String> surConnexionReussie) {
+        this.roleRequis = roleRequis;
         this.surConnexionReussie = surConnexionReussie;
     }
 
@@ -58,6 +61,11 @@ public class ConnexionController {
         }
         // TODO : vérifier les identifiants auprès du serveur (module protocole)
         // En attendant la réponse de l'urne (ReponseConnexion), le compte a les rôles de la démonstration.
-        surConnexionReussie.accept(id, Set.of(RoleCompte.ROLE_ELECTEUR, RoleCompte.ROLE_SCRUTATEUR));
+        Set<RoleCompte> roles = Set.of(RoleCompte.ROLE_ELECTEUR, RoleCompte.ROLE_SCRUTATEUR);
+        if (!roles.contains(roleRequis)) {
+            message.setText("Ce compte n'a pas le rôle " + EspaceApp.libelle(roleRequis) + ".");
+            return;
+        }
+        surConnexionReussie.accept(id);
     }
 }
