@@ -1,4 +1,4 @@
-package fr.cerelios.gui.controller;
+package fr.cerelios.gui.commun;
 
 import java.util.List;
 import java.util.function.Consumer;
@@ -16,21 +16,21 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 
-/** ecran de choix du référendum après connexion. */
+/** Écran de choix du référendum, commun aux espaces qui portent sur un référendum. */
 public class ChoixReferendumController {
 
     /** mettre à true pour tester l'affichage quand aucun référendum n'est en cours. */
     private static final boolean TEST_LISTE_VIDE = false;
 
     private final String identifiant;
-    private final Runnable surDeconnexion;
+    private final Runnable surRetour;
     private final Consumer<ReferendumAffiche> surChoix;
     private final ListView<ReferendumAffiche> liste = new ListView<>();
     private final Label message = new Label();
 
-    public ChoixReferendumController(String identifiant, Runnable surDeconnexion,Consumer<ReferendumAffiche> surChoix) {
+    public ChoixReferendumController(String identifiant, Runnable surRetour,Consumer<ReferendumAffiche> surChoix) {
         this.identifiant = identifiant;
-        this.surDeconnexion = surDeconnexion;
+        this.surRetour = surRetour;
         this.surChoix = surChoix;
     }
 
@@ -50,10 +50,10 @@ public class ChoixReferendumController {
         choisir.disableProperty().bind(liste.getSelectionModel().selectedItemProperty().isNull());
         choisir.setOnAction(e -> choisir());
 
-        Button deconnexion = new Button("Déconnexion");
-        deconnexion.setOnAction(e -> surDeconnexion.run());
+        Button retour = new Button("Retour");
+        retour.setOnAction(e -> surRetour.run());
 
-        HBox boutons = new HBox(10, deconnexion, choisir);
+        HBox boutons = new HBox(10, retour, choisir);
         boutons.setAlignment(Pos.CENTER_RIGHT);
 
         VBox racine = new VBox(10, new Label("Connecté : " + identifiant),

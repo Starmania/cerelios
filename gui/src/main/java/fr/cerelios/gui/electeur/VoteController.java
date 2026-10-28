@@ -1,4 +1,4 @@
-package fr.cerelios.gui.controller;
+package fr.cerelios.gui.electeur;
 
 import java.util.function.IntConsumer;
 
