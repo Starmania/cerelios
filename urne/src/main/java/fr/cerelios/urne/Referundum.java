@@ -7,9 +7,11 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -20,6 +22,9 @@ import org.jetbrains.annotations.TestOnly;
 /**
  * Urne d'un référendum : recueille les bulletins chiffrés jusqu'à la date de fin, puis se clôt
  * d'elle-même. Aucune fonction ne permet de l'arrêter plus tôt (dossier d'analyse, §4.7).
+ *
+ * <p>Chaque électeur ne vote qu'une fois : la liste d'émargement, tenue à part des bulletins,
+ * refuse un second dépôt.
  *
  * <p>À la clôture, la liste définitive des bulletins et leur agrégat sont publiés, et les
  * scrutateurs sont sollicités pour déchiffrer l'agrégat. Avant, l'agrégat n'existe pas : rien ne
@@ -49,6 +54,9 @@ public class Referundum {
     private final Scrutateurs scrutateurs;
 
     private final List<Chiffre> bulletins = new ArrayList<>();
+    // Qui a voté, jamais pour quoi. Un ensemble sans ordre, séparé des bulletins : on ne peut pas
+    // rapprocher un électeur de son bulletin (dossier d'analyse, §6.8).
+    private final Set<String> emargement = new HashSet<>();
     private boolean clos;
     // Calculé à la clôture seulement ; reste nul si aucun bulletin n'a été reçu.
     private Chiffre agregat;
@@ -108,21 +116,29 @@ public class Referundum {
     }
 
     /**
-     * Dépose un bulletin chiffré dans l'urne.
+     * Dépose le bulletin chiffré de l'électeur {@code identifiant} et l'émarge. Le bulletin et
+     * l'émargement sont enregistrés ensemble ou pas du tout : après un dépôt refusé ou interrompu,
+     * l'électeur peut recommencer. Un vote enregistré est définitif.
      *
      * @throws IllegalStateException si le référendum est clos : le bulletin n'est pas enregistré
+     * @throws DejaEmargeException si l'électeur a déjà voté : seul son premier bulletin compte
      * @throws IllegalArgumentException si le bulletin est hors du sous-groupe d'ordre q
      */
-    public synchronized void deposer(Chiffre bulletin) {
+    public synchronized void deposer(String identifiant, Chiffre bulletin) {
+        Objects.requireNonNull(identifiant, "identifiant");
         // Refusé dès la date de fin, même si la clôture n'a pas encore eu lieu.
         if (clos || finAtteinte()) {
             throw new IllegalStateException("Référendum clos : bulletin refusé");
+        }
+        if (emargement.contains(identifiant)) {
+            throw new DejaEmargeException(identifiant);
         }
         // Vérifié dès le dépôt, pour qu'un bulletin invalide ne fasse pas échouer l'agrégation.
         if (!groupe.contient(bulletin.u()) || !groupe.contient(bulletin.v())) {
             throw new IllegalArgumentException("Bulletin hors du sous-groupe d'ordre q");
         }
         bulletins.add(bulletin);
+        emargement.add(identifiant);
     }
 
     /**
