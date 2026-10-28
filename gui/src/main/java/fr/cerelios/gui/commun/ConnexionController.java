@@ -10,7 +10,9 @@ import javafx.scene.control.PasswordField;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.GridPane;
 
-import java.util.function.Consumer;
+import fr.cerelios.protocole.messages.RoleCompte;
+import java.util.Set;
+import java.util.function.BiConsumer;
 
 /** Écran de connexion : identifiant + mot de passe + bouton. */
 public class ConnexionController {
@@ -18,9 +20,9 @@ public class ConnexionController {
     private final TextField identifiant = new TextField();
     private final PasswordField motDePasse = new PasswordField();
     private final Label message = new Label();
-    private final Consumer<String> surConnexionReussie;
+    private final BiConsumer<String, Set<RoleCompte>> surConnexionReussie;
 
-    public ConnexionController(Consumer<String> surConnexionReussie) {
+    public ConnexionController(BiConsumer<String, Set<RoleCompte>> surConnexionReussie) {
         this.surConnexionReussie = surConnexionReussie;
     }
 
@@ -55,6 +57,7 @@ public class ConnexionController {
             return;
         }
         // TODO : vérifier les identifiants auprès du serveur (module protocole)
-        surConnexionReussie.accept(id);
+        // En attendant la réponse de l'urne (ReponseConnexion), le compte a les rôles de la démonstration.
+        surConnexionReussie.accept(id, Set.of(RoleCompte.ROLE_ELECTEUR, RoleCompte.ROLE_SCRUTATEUR));
     }
 }
