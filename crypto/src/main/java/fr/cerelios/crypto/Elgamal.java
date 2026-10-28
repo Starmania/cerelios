@@ -1,8 +1,12 @@
 package fr.cerelios.crypto;
 
 import java.math.BigInteger;
+import java.nio.ByteBuffer;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.util.Collection;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
 import org.jetbrains.annotations.TestOnly;
@@ -26,7 +30,29 @@ public final class Elgamal {
     }
 
     /** Vote chiffré : u = g^r mod p et v = g^vote · y^r mod p. */
-    public record Chiffre(BigInteger u, BigInteger v) {}
+    public record Chiffre(BigInteger u, BigInteger v) {
+
+        /**
+         * Empreinte du chiffré : SHA-256 de u puis de v, chacun précédé de sa longueur, en
+         * hexadécimal. Elle identifie le bulletin sans rien dire du vote : deux chiffrés du même
+         * vote ont des empreintes différentes.
+         */
+        public String empreinte() {
+            MessageDigest sha256;
+            try {
+                sha256 = MessageDigest.getInstance("SHA-256");
+            } catch (NoSuchAlgorithmException e) {
+                throw new IllegalStateException("SHA-256 indisponible dans ce JDK", e);
+            }
+            for (BigInteger composante : new BigInteger[] {u, v}) {
+                byte[] octets = composante.toByteArray();
+                // Sans la longueur, deux chiffrés différents pourraient donner les mêmes octets.
+                sha256.update(ByteBuffer.allocate(Integer.BYTES).putInt(octets.length).array());
+                sha256.update(octets);
+            }
+            return HexFormat.of().formatHex(sha256.digest());
+        }
+    }
 
     /** Génère une part de clé : x tiré au hasard, y = g^x mod p. */
     public static PaireDeCles keyGen(Groupe groupe) {

@@ -65,6 +65,25 @@ class ElgamalTest {
     }
 
     @Test
+    void lEmpreinteIdentifieLeChiffreSansRevelerLeVote() {
+        BigInteger y = Elgamal.keyGen(GROUPE).publique();
+        Chiffre a = Elgamal.encrypt(GROUPE, y, 1);
+        Chiffre b = Elgamal.encrypt(GROUPE, y, 1);
+
+        assertTrue(a.empreinte().matches("[0-9a-f]{64}"));
+        assertEquals(a.empreinte(), new Chiffre(a.u(), a.v()).empreinte());
+        // Deux bulletins du même vote ne se reconnaissent pas à leur empreinte.
+        assertNotEquals(a.empreinte(), b.empreinte());
+    }
+
+    @Test
+    void lEmpreinteDistingueUEtV() {
+        Chiffre chiffre = new Chiffre(BigInteger.TWO, BigInteger.TEN);
+
+        assertNotEquals(chiffre.empreinte(), new Chiffre(BigInteger.TEN, BigInteger.TWO).empreinte());
+    }
+
+    @Test
     void toStringNeReveleQueLaPartPublique() {
         PaireDeCles cles = Elgamal.keyGen(GROUPE);
 
