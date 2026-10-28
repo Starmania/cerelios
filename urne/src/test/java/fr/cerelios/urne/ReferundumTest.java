@@ -352,4 +352,33 @@ class ReferundumTest {
         assertTimeoutPreemptively(Duration.ofSeconds(5), () -> sollicitation.get());
         assertTrue(recule.verifFini());
     }
+
+    // Critère d'acceptation 1 d'US-13.
+    @Test
+    void leRecuEstLEmpreinteDuBulletinEnregistre() {
+        Chiffre bulletin = vote(1);
+
+        String recu = r.deposer("alice", bulletin);
+
+        assertEquals(bulletin.empreinte(), recu);
+        horloge.regleHorloge(fin.plusSeconds(1));
+        assertTrue(r.bulletins().stream().anyMatch(b -> b.empreinte().equals(recu)));
+    }
+
+    // Critère d'acceptation 2 d'US-13 : deux votes identiques ne se reconnaissent pas au reçu.
+    @Test
+    void leRecuNeReveleRienDuVote() {
+        assertNotEquals(r.deposer("alice", vote(1)), r.deposer("bob", vote(1)));
+    }
+
+    // Critère d'acceptation 3 d'US-13 : un bulletin refusé ne donne pas de reçu.
+    @Test
+    void unBulletinRefuseNeDonnePasDeRecu() {
+        Chiffre invalide = new Chiffre(BigInteger.ZERO, BigInteger.ZERO);
+        assertThrows(IllegalArgumentException.class, () -> r.deposer("alice", invalide));
+
+        horloge.regleHorloge(fin.plusSeconds(1));
+        assertThrows(IllegalStateException.class, () -> r.deposer("alice", vote(1)));
+        assertEquals(List.of(), r.bulletins());
+    }
 }

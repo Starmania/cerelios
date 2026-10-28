@@ -187,15 +187,16 @@ public class Referundum {
     }
 
     /**
-     * Dépose le bulletin chiffré de l'électeur {@code identifiant} et l'émarge. Le bulletin et
-     * l'émargement sont enregistrés ensemble ou pas du tout : après un dépôt refusé ou interrompu,
-     * l'électeur peut recommencer. Un vote enregistré est définitif.
+     * Dépose le bulletin chiffré de l'électeur {@code identifiant}, l'émarge et renvoie son reçu :
+     * l'empreinte du bulletin, qui ne révèle pas le vote. Sans reçu, le bulletin n'a pas été
+     * enregistré. Le bulletin et l'émargement sont enregistrés ensemble ou pas du tout : après un
+     * dépôt refusé ou interrompu, l'électeur peut recommencer. Un vote enregistré est définitif.
      *
      * @throws IllegalStateException si le référendum est clos : le bulletin n'est pas enregistré
      * @throws DejaEmargeException si l'électeur a déjà voté : seul son premier bulletin compte
      * @throws IllegalArgumentException si le bulletin est hors du sous-groupe d'ordre q
      */
-    public synchronized void deposer(String identifiant, Chiffre bulletin) {
+    public synchronized String deposer(String identifiant, Chiffre bulletin) {
         Objects.requireNonNull(identifiant, "identifiant");
         // Refusé dès la date de fin, même si la clôture n'a pas encore eu lieu.
         if (clos || finAtteinte()) {
@@ -210,6 +211,7 @@ public class Referundum {
         }
         bulletins.add(bulletin);
         emargement.add(identifiant);
+        return bulletin.empreinte();
     }
 
     /**
