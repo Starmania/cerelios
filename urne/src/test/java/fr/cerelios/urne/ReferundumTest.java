@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import org.junit.jupiter.api.Test;
 
 class ReferundumTest {
@@ -57,6 +58,24 @@ class ReferundumTest {
     }
 
     HorlogeControle horloge = new HorlogeControle(debut);
+
+    // Horloge réelle que l'on peut avancer ou reculer, comme celle d'un PC réajusté.
+    class HorlogeReglable extends Clock {
+
+        volatile Duration decalage = Duration.ZERO;
+
+        public Instant instant() {
+            return Instant.now().plus(decalage);
+        }
+
+        public ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        public Clock withZone(ZoneId zone) {
+            return this;
+        }
+    }
 
     // Agrégats reçus par les scrutateurs, un par sollicitation.
     List<Chiffre> sollicitations = new ArrayList<>();
@@ -156,5 +175,77 @@ class ReferundumTest {
         Chiffre agregat = assertTimeoutPreemptively(Duration.ofSeconds(5), () -> sollicitation.get());
 
         assertEquals(reel.agregat(), Optional.of(agregat));
+    }
+
+    @Test
+    void desScrutateursLentsNeBloquentPasLUrne() throws InterruptedException {
+        CountDownLatch sollicites = new CountDownLatch(1);
+        CountDownLatch liberes = new CountDownLatch(1);
+        Referundum lent =
+                new Referundum(
+                        GROUPE,
+                        fin,
+                        agregat -> {
+                            sollicites.countDown();
+                            try {
+                                liberes.await();
+                            } catch (InterruptedException e) {
+                                Thread.currentThread().interrupt();
+                            }
+                        },
+                        horloge);
+        lent.deposer(vote(1));
+        horloge.regleHorloge(fin.plusSeconds(1));
+
+        Thread cloture = new Thread(lent::verifFini);
+        cloture.start();
+        try {
+            sollicites.await();
+            assertTimeoutPreemptively(
+                    Duration.ofSeconds(1),
+                    () -> {
+                        assertTrue(lent.verifFini());
+                        assertTrue(lent.agregat().isPresent());
+                        assertThrows(IllegalStateException.class, () -> lent.deposer(vote(1)));
+                    });
+        } finally {
+            liberes.countDown();
+            cloture.join();
+        }
+    }
+
+    @Test
+    void uneErreurDesScrutateursRemonteEtLeReferendumResteClos() {
+        Referundum enPanne =
+                new Referundum(
+                        GROUPE,
+                        fin,
+                        agregat -> {
+                            throw new IllegalStateException("scrutateurs injoignables");
+                        },
+                        horloge);
+        enPanne.deposer(vote(1));
+        horloge.regleHorloge(fin.plusSeconds(1));
+
+        assertThrows(IllegalStateException.class, enPanne::verifFini);
+        assertTrue(enPanne.verifFini());
+        assertTrue(enPanne.agregat().isPresent());
+    }
+
+    // Sans reprogrammation, la minuterie se déclencherait avant la date de fin et ne reviendrait plus.
+    @Test
+    void leReferendumSeClotSeulMemeSiLHorlogeEstReculee() {
+        HorlogeReglable reglable = new HorlogeReglable();
+        CompletableFuture<Chiffre> sollicitation = new CompletableFuture<>();
+        Referundum recule =
+                new Referundum(
+                        GROUPE, reglable.instant().plusMillis(200), sollicitation::complete, reglable);
+        recule.deposer(vote(1));
+        recule.programmerCloture();
+
+        reglable.decalage = Duration.ofMillis(-300);
+
+        assertTimeoutPreemptively(Duration.ofSeconds(5), () -> sollicitation.get());
+        assertTrue(recule.verifFini());
     }
 }

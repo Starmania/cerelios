@@ -13,6 +13,8 @@ import java.util.Optional;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 import org.jetbrains.annotations.TestOnly;
 
 /**
@@ -29,6 +31,8 @@ public class Referundum {
     public interface Scrutateurs {
         void depouiller(Chiffre agregat);
     }
+
+    private static final Logger JOURNAL = Logger.getLogger(Referundum.class.getName());
 
     // Un seul fil, partagé par tous les référendums, qui les clôt à leur date de fin.
     private static final ScheduledExecutorService MINUTERIE =
@@ -52,9 +56,7 @@ public class Referundum {
     /** Ouvre le référendum jusqu'à {@code dateFin}, où il sera clos automatiquement. */
     public Referundum(Groupe groupe, Instant dateFin, Scrutateurs scrutateurs) {
         this(groupe, dateFin, scrutateurs, Clock.systemUTC());
-        // Une milliseconde de plus : la clôture a lieu strictement après la date de fin.
-        long delai = Math.max(0, Duration.between(horloge.instant(), dateFin).toMillis() + 1);
-        MINUTERIE.schedule(this::verifFini, delai, TimeUnit.MILLISECONDS);
+        programmerCloture();
     }
 
     @TestOnly
@@ -65,12 +67,44 @@ public class Referundum {
         this.horloge = Objects.requireNonNull(horloge, "horloge");
     }
 
-    /** Vrai une fois la date de fin passée ; clôt le référendum si ce n'est pas encore fait. */
-    public synchronized boolean verifFini() {
-        if (!clos && Instant.now(horloge).isAfter(dateFin)) {
-            cloturer();
+    /** Programme la clôture à la date de fin, selon l'horloge du référendum. */
+    void programmerCloture() {
+        // Une milliseconde de plus : la clôture a lieu strictement après la date de fin.
+        long delai = Math.max(0, Duration.between(horloge.instant(), dateFin).toMillis() + 1);
+        MINUTERIE.schedule(this::cloturerALaDateDeFin, delai, TimeUnit.MILLISECONDS);
+    }
+
+    private void cloturerALaDateDeFin() {
+        try {
+            if (!verifFini()) {
+                // L'horloge a été reculée depuis la programmation : on attend le temps restant.
+                programmerCloture();
+            }
+        } catch (RuntimeException e) {
+            // Sans quoi la minuterie l'avalerait sans rien dire.
+            JOURNAL.log(Level.SEVERE, "Échec du dépouillement à la clôture du référendum", e);
         }
-        return clos;
+    }
+
+    /**
+     * Vrai une fois la date de fin passée ; clôt le référendum si ce n'est pas encore fait.
+     *
+     * @throws RuntimeException ce que lèvent les scrutateurs, si cet appel les a sollicités : le
+     *     référendum reste clos
+     */
+    public boolean verifFini() {
+        Chiffre aDepouiller;
+        synchronized (this) {
+            if (clos || !finAtteinte()) {
+                return clos;
+            }
+            aDepouiller = cloturer();
+        }
+        // Hors du verrou : des scrutateurs lents ne bloquent ni l'urne ni la minuterie.
+        if (aDepouiller != null) {
+            scrutateurs.depouiller(aDepouiller);
+        }
+        return true;
     }
 
     /**
@@ -80,7 +114,8 @@ public class Referundum {
      * @throws IllegalArgumentException si le bulletin est hors du sous-groupe d'ordre q
      */
     public synchronized void deposer(Chiffre bulletin) {
-        if (verifFini()) {
+        // Refusé dès la date de fin, même si la clôture n'a pas encore eu lieu.
+        if (clos || finAtteinte()) {
             throw new IllegalStateException("Référendum clos : bulletin refusé");
         }
         // Vérifié dès le dépôt, pour qu'un bulletin invalide ne fasse pas échouer l'agrégation.
@@ -95,9 +130,11 @@ public class Referundum {
      *
      * @throws IllegalStateException tant que le référendum n'est pas clos
      */
-    public synchronized List<Chiffre> bulletins() {
+    public List<Chiffre> bulletins() {
         exigerClos();
-        return List.copyOf(bulletins);
+        synchronized (this) {
+            return List.copyOf(bulletins);
+        }
     }
 
     /**
@@ -105,9 +142,11 @@ public class Referundum {
      *
      * @throws IllegalStateException tant que le référendum n'est pas clos
      */
-    public synchronized Optional<Chiffre> agregat() {
+    public Optional<Chiffre> agregat() {
         exigerClos();
-        return Optional.ofNullable(agregat);
+        synchronized (this) {
+            return Optional.ofNullable(agregat);
+        }
     }
 
     private void exigerClos() {
@@ -116,17 +155,22 @@ public class Referundum {
         }
     }
 
-    private void cloturer() {
+    private boolean finAtteinte() {
+        return Instant.now(horloge).isAfter(dateFin);
+    }
+
+    /** Clôt le référendum ; renvoie l'agrégat à faire dépouiller, nul s'il n'y en a pas. */
+    private Chiffre cloturer() {
         clos = true;
         if (bulletins.isEmpty()) {
             // Rien à déchiffrer : les scrutateurs ne sont pas sollicités.
-            return;
+            return null;
         }
         Chiffre somme = bulletins.get(0);
         for (Chiffre bulletin : bulletins.subList(1, bulletins.size())) {
             somme = Elgamal.agrege(groupe, somme, bulletin);
         }
         agregat = somme;
-        scrutateurs.depouiller(agregat);
+        return agregat;
     }
 }
