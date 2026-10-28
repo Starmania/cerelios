@@ -1,0 +1,57 @@
+package fr.cerelios.gui.electeur;
+
+import javafx.geometry.Insets;
+import javafx.geometry.Pos;
+import javafx.scene.Parent;
+import javafx.scene.control.Button;
+import javafx.scene.control.Label;
+import javafx.scene.control.TextArea;
+import javafx.scene.input.Clipboard;
+import javafx.scene.input.ClipboardContent;
+import javafx.scene.layout.HBox;
+import javafx.scene.layout.VBox;
+
+/** Écran affiché après le vote : le reçu, à conserver pour retrouver son bulletin. */
+public class RecuController {
+
+    private final String recu;
+    private final Runnable surRetour;
+    private final Label message = new Label();
+
+    public RecuController(String recu, Runnable surRetour) {
+        this.recu = recu;
+        this.surRetour = surRetour;
+    }
+
+    public Parent getVue() {
+        // Sélectionnable mais pas modifiable, pour qu'on puisse le copier à la main.
+        TextArea champ = new TextArea(recu.substring(0, 32) + "\n" + recu.substring(32));
+        champ.setEditable(false);
+        champ.setPrefRowCount(2);
+        champ.setStyle("-fx-font-family: monospace");
+
+        Label explication = new Label("Ce reçu est l'empreinte de votre bulletin chiffré : il ne révèle pas "
+                + "votre vote. Conservez-le pour vérifier ensuite que votre bulletin est dans l'urne.");
+        explication.setWrapText(true);
+
+        Button copier = new Button("Copier le reçu");
+        copier.setOnAction(e -> {
+            ClipboardContent contenu = new ClipboardContent();
+            contenu.putString(recu);
+            Clipboard.getSystemClipboard().setContent(contenu);
+            message.setText("Reçu copié.");
+        });
+
+        Button retour = new Button("Retour à l'accueil");
+        retour.setDefaultButton(true);
+        retour.setOnAction(e -> surRetour.run());
+
+        HBox boutons = new HBox(10, copier, retour);
+        boutons.setAlignment(Pos.CENTER_RIGHT);
+
+        VBox racine = new VBox(10, new Label("Votre vote a été enregistré."), new Label("Votre reçu :"),
+                champ, explication, boutons, message);
+        racine.setPadding(new Insets(20));
+        return racine;
+    }
+}

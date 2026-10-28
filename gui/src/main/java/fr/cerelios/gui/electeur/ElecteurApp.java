@@ -6,7 +6,7 @@ import fr.cerelios.gui.commun.ChoixReferendumController;
 import fr.cerelios.gui.commun.EspaceApp;
 import fr.cerelios.protocole.messages.RoleCompte;
 
-/** Application de l'électeur : choix du référendum, puis vote. */
+/** Application de l'électeur : choix du référendum, vote, puis reçu. */
 public class ElecteurApp extends EspaceApp {
 
     @Override
@@ -25,8 +25,13 @@ public class ElecteurApp extends EspaceApp {
         VoteController vote = new VoteController(
                 referendum,
                 this::afficherEspace,   // Retour
-                choix -> afficherEspace()); // Voter -> retour au choix du référendum
+                choix -> afficherRecu(UrneDemo.voter(choix))); // Voter -> reçu
         changerVue(Vues.avecEntete(vote.getVue()));
+    }
+
+    private void afficherRecu(String recu) {
+        RecuController vue = new RecuController(recu, this::afficherEspace);
+        changerVue(Vues.avecEntete(vue.getVue()));
     }
 
     public static void main(String[] args) {
