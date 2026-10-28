@@ -1,0 +1,26 @@
+syntax = "proto3";
+
+package cerelios;
+
+option java_package = "fr.cerelios.protocole.messages";
+option java_multiple_files = true;
+
+// Rôles d'un compte, les mêmes que fr.cerelios.urne.Role.
+enum RoleCompte {
+  ROLE_INCONNU = 0;
+  ROLE_ELECTEUR = 1;
+  ROLE_ADMINISTRATEUR = 2;
+  ROLE_SCRUTATEUR = 3;
+}
+
+// Identifiant et mot de passe saisis par l'utilisateur.
+message DemandeConnexion {
+  string identifiant = 1;
+  string mot_de_passe = 2;
+}
+
+// Réponse de l'urne : les rôles du compte ne sont renseignés que si la connexion est acceptée.
+message ReponseConnexion {
+  bool acceptee = 1;
+  repeated RoleCompte roles = 2;
+}

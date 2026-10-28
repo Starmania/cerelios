@@ -5,6 +5,8 @@ package cerelios;
 option java_package = "fr.cerelios.protocole.messages";
 option java_multiple_files = true;
 
+import "connexion.proto";
+
 // Messages Tests (on modifira par la suite pour mettre ce qu'on veut)
 
 message TestDemande {}
@@ -17,5 +19,7 @@ message Message {
   oneof payload {
     TestDemande demande_cle = 1;
     TestReponse reponse_cle = 2;
+    DemandeConnexion demande_connexion = 3;
+    ReponseConnexion reponse_connexion = 4;
   }
 }
