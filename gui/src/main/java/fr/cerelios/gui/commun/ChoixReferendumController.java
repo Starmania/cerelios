@@ -1,4 +1,4 @@
-package fr.cerelios.gui.controller;
+package fr.cerelios.gui.commun;
 
 import java.util.List;
 import java.util.function.Consumer;

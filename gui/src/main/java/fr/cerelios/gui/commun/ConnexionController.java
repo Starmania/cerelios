@@ -1,4 +1,4 @@
-package fr.cerelios.gui.controller;
+package fr.cerelios.gui.commun;
 
 import javafx.geometry.HPos;
 import javafx.geometry.Insets;

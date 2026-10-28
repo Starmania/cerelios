@@ -1,8 +1,8 @@
 package fr.cerelios.gui;
 
-import fr.cerelios.gui.controller.ChoixReferendumController;
-import fr.cerelios.gui.controller.ConnexionController;
-import fr.cerelios.gui.controller.VoteController;
+import fr.cerelios.gui.commun.ChoixReferendumController;
+import fr.cerelios.gui.commun.ConnexionController;
+import fr.cerelios.gui.electeur.VoteController;
 import javafx.application.Application;
 import javafx.scene.Parent;
 import javafx.scene.Scene;
