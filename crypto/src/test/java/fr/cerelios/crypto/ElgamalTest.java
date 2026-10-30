@@ -33,9 +33,26 @@ class ElgamalTest {
 
         assertTrue(a.secrete().signum() > 0 && a.secrete().compareTo(GROUPE.q()) < 0);
 
-        BigInteger cleElection = a.publique().multiply(b.publique()).mod(GROUPE.p());
+        BigInteger cleElection = Elgamal.combineCles(GROUPE, List.of(a.publique(), b.publique()));
         BigInteger secretComplet = a.secrete().add(b.secrete()).mod(GROUPE.q());
         assertEquals(GROUPE.g().modPow(secretComplet, GROUPE.p()), cleElection);
+    }
+
+    @Test
+    void combineClesRefuseUnePartOuUneCleInvalide() {
+        BigInteger y = Elgamal.keyGen(GROUPE).publique();
+
+        assertThrows(IllegalArgumentException.class, () -> Elgamal.combineCles(GROUPE, List.of()));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> Elgamal.combineCles(GROUPE, List.of(y, BigInteger.ONE)));
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> Elgamal.combineCles(GROUPE, List.of(y, GROUPE.p().subtract(BigInteger.ONE))));
+        // L'inverse de la part d'un autre scrutateur ramènerait la clé à 1.
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> Elgamal.combineCles(GROUPE, List.of(y, y.modInverse(GROUPE.p()))));
     }
 
     @Test
@@ -200,7 +217,7 @@ class ElgamalTest {
     void decryptRetrouveLaSommeDesVotesAPlusieursScrutateurs() throws DechiffrementImpossibleException {
         PaireDeCles a = Elgamal.keyGen(GROUPE);
         PaireDeCles b = Elgamal.keyGen(GROUPE);
-        BigInteger y = a.publique().multiply(b.publique()).mod(GROUPE.p());
+        BigInteger y = Elgamal.combineCles(GROUPE, List.of(a.publique(), b.publique()));
         Chiffre total = totalChiffre(y, 1, 0, 1, 1);
 
         List<BigInteger> partiels =
@@ -215,7 +232,7 @@ class ElgamalTest {
     void decryptEchoueSansToutesLesPartsOuAuDelaDeLaBorne() {
         PaireDeCles a = Elgamal.keyGen(GROUPE);
         PaireDeCles b = Elgamal.keyGen(GROUPE);
-        BigInteger y = a.publique().multiply(b.publique()).mod(GROUPE.p());
+        BigInteger y = Elgamal.combineCles(GROUPE, List.of(a.publique(), b.publique()));
         Chiffre total = totalChiffre(y, 1, 1, 1);
         BigInteger partielA = Elgamal.dechiffrementPartiel(GROUPE, total, a.secrete());
         BigInteger partielB = Elgamal.dechiffrementPartiel(GROUPE, total, b.secrete());
