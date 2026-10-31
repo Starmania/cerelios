@@ -1,6 +1,7 @@
 package fr.cerelios.gui.electeur;
 
 import fr.cerelios.gui.ReferendumAffiche;
+import fr.cerelios.gui.Vues;
 import fr.cerelios.gui.commun.ChoixReferendumController;
 import fr.cerelios.gui.commun.EspaceApp;
 import fr.cerelios.protocole.messages.RoleCompte;
@@ -17,7 +18,7 @@ public class ElecteurApp extends EspaceApp {
     protected void afficherEspace() {
         ChoixReferendumController choix = new ChoixReferendumController(
                 identifiant(), this::deconnecter, this::afficherVote);
-        changerVue(choix.getVue());
+        changerVue(Vues.avecEntete(choix.getVue()));
     }
 
     private void afficherVote(ReferendumAffiche referendum) {
@@ -25,7 +26,7 @@ public class ElecteurApp extends EspaceApp {
                 referendum,
                 this::afficherEspace,   // Retour
                 choix -> afficherEspace()); // Voter -> retour au choix du référendum
-        changerVue(vote.getVue());
+        changerVue(Vues.avecEntete(vote.getVue()));
     }
 
     public static void main(String[] args) {
