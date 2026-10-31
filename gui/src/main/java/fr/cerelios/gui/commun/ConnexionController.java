@@ -1,5 +1,7 @@
 package fr.cerelios.gui.commun;
 
+import fr.cerelios.protocole.messages.RoleCompte;
+import java.util.Set;
 import java.util.function.Consumer;
 
 import javafx.geometry.Pos;
@@ -18,9 +20,12 @@ public class ConnexionController {
     private final TextField identifiant = new TextField();
     private final PasswordField motDePasse = new PasswordField();
     private final Label message = new Label();
+    private final RoleCompte roleRequis;
     private final Consumer<String> surConnexionReussie;
 
-    public ConnexionController(Consumer<String> surConnexionReussie) {
+    /** Seul un compte qui a {@code roleRequis} passe la connexion. */
+    public ConnexionController(RoleCompte roleRequis, Consumer<String> surConnexionReussie) {
+        this.roleRequis = roleRequis;
         this.surConnexionReussie = surConnexionReussie;
     }
 
@@ -69,7 +74,13 @@ public class ConnexionController {
             message.setText("Merci de remplir les deux champs.");
             return;
         }
-        // TODO quand on aura fait le serv
+        // TODO : vérifier les identifiants auprès du serveur (module protocole)
+        // En attendant la réponse de l'urne (ReponseConnexion), le compte a les rôles de la démonstration.
+        Set<RoleCompte> roles = Set.of(RoleCompte.ROLE_ELECTEUR, RoleCompte.ROLE_SCRUTATEUR);
+        if (!roles.contains(roleRequis)) {
+            message.setText("Ce compte n'a pas le rôle " + EspaceApp.libelle(roleRequis) + ".");
+            return;
+        }
         surConnexionReussie.accept(id);
     }
 }

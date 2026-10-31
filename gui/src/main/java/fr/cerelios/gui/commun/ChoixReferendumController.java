@@ -16,7 +16,7 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
-/** page de choix du référendum après connexion */
+/** Écran de choix du référendum, commun aux espaces qui portent sur un référendum. */
 public class ChoixReferendumController {
 
     /** mettre à true pour tester l'affichage quand aucun référendum n'est en cours. */
