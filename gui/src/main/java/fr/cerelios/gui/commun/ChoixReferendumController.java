@@ -28,7 +28,7 @@ public class ChoixReferendumController {
     private final ListView<ReferendumAffiche> liste = new ListView<>();
 
     public ChoixReferendumController(String identifiant, Runnable surDeconnexion,
-                                     Consumer<ReferendumAffiche> surChoix) {
+            Consumer<ReferendumAffiche> surChoix) {
         this.identifiant = identifiant;
         this.surDeconnexion = surDeconnexion;
         this.surChoix = surChoix;
