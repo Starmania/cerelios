@@ -3,7 +3,6 @@ package fr.cerelios.gui.electeur;
 import java.util.function.IntConsumer;
 
 import fr.cerelios.gui.ReferendumAffiche;
-import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Parent;
 import javafx.scene.control.Button;
@@ -11,9 +10,10 @@ import javafx.scene.control.Label;
 import javafx.scene.control.RadioButton;
 import javafx.scene.control.ToggleGroup;
 import javafx.scene.layout.HBox;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
-/** ecran de vote : la question, deux réponses et un bouton Voter. */
+/** Page de vote : la question, deux réponses (Non = 0, Oui = 1) et un bouton Voter. */
 public class VoteController {
 
     private final ReferendumAffiche referendum;
@@ -27,34 +27,49 @@ public class VoteController {
     }
 
     public Parent getVue() {
+        Label surtitre = new Label(referendum.titre().toUpperCase());
+        surtitre.getStyleClass().add("surtitre");
         Label question = new Label(referendum.question());
+        question.getStyleClass().add("question");
         question.setWrapText(true);
+        Label consigne = new Label("Votre réponse");
+        consigne.getStyleClass().add("libelle-champ");
 
         ToggleGroup groupe = new ToggleGroup();
-        RadioButton oui = new RadioButton("Oui");
-        oui.setUserData(1);
-        oui.setToggleGroup(groupe);
-        RadioButton non = new RadioButton("Non");
-        non.setUserData(0);
-        non.setToggleGroup(groupe);
+        RadioButton oui = choix("Oui", 1, groupe);
+        RadioButton non = choix("Non", 0, groupe);
 
         Button voter = new Button("Voter");
+        voter.getStyleClass().add("bouton-principal");
         voter.setDefaultButton(true);
         voter.disableProperty().bind(groupe.selectedToggleProperty().isNull());
         voter.setOnAction(e -> {
-            int choix = (Integer) groupe.getSelectedToggle().getUserData();
-            //chiffrer le bulletin et l'envoyer à l'urne
-            surVote.accept(choix); // retour à l'accueil
+            int valeur = (Integer) groupe.getSelectedToggle().getUserData();
+            // TODO : chiffrer le bulletin et l'envoyer à l'urne
+            surVote.accept(valeur); // retour à l'accueil
         });
 
         Button retour = new Button("Retour");
+        retour.getStyleClass().add("bouton-secondaire");
         retour.setOnAction(e -> surRetour.run());
 
         HBox boutons = new HBox(10, retour, voter);
         boutons.setAlignment(Pos.CENTER_RIGHT);
 
-        VBox racine = new VBox(10, new Label(referendum.titre()), question, oui, non, boutons);
-        racine.setPadding(new Insets(20));
-        return racine;
+        VBox carte = new VBox(14, new VBox(6, surtitre, question), consigne, oui, non, boutons);
+        carte.getStyleClass().add("carte");
+        carte.setPrefWidth(460);
+        carte.setMaxWidth(Region.USE_PREF_SIZE);
+        carte.setMaxHeight(Region.USE_PREF_SIZE);
+        return carte;
+    }
+
+    private RadioButton choix(String texte, int valeur, ToggleGroup groupe) {
+        RadioButton b = new RadioButton(texte);
+        b.setUserData(valeur);
+        b.setToggleGroup(groupe);
+        b.getStyleClass().add("choix-vote");
+        b.setMaxWidth(Double.MAX_VALUE);
+        return b;
     }
 }
