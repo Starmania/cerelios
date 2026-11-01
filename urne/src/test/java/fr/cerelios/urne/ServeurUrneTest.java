@@ -31,6 +31,7 @@ class ServeurUrneTest {
     private static final Groupe GROUPE = Groupe.RFC_3526;
     private static final long DANS_UNE_HEURE = Instant.now().getEpochSecond() + 3600;
 
+    private static Organisateur organisateur;
     private static ServeurUrne serveur;
 
     @BeforeAll
@@ -38,7 +39,8 @@ class ServeurUrneTest {
         Authentification authentification = new Authentification();
         authentification.inscrire("carole", "s3cret", Set.of(Role.ELECTEUR, Role.SCRUTATEUR));
         authentification.inscrire("alice", "adm1n", Set.of(Role.ADMINISTRATEUR));
-        serveur = new ServeurUrne(0, authentification, new Organisateur(GROUPE, agregat -> {}));
+        organisateur = new Organisateur(GROUPE, agregat -> {});
+        serveur = new ServeurUrne(0, authentification, organisateur);
     }
 
     @Test
@@ -88,7 +90,7 @@ class ServeurUrneTest {
         }
     }
 
-    // Critère d'acceptation 1 d'US-05 : l'empreinte de la clé revient à l'administrateur.
+    // Critère d'acceptation 1 d'US-05 : le vote est ouvert et l'empreinte de sa clé revient à l'administrateur.
     @Test
     void unAdministrateurLanceUnReferendumQuandLesClesSontPubliees() {
         assertTrue(publier("carole", "s3cret", Elgamal.keyGen(GROUPE).publique()).getAcceptee());
@@ -97,8 +99,21 @@ class ServeurUrneTest {
 
         assertTrue(reponse.getAccepte());
         assertEquals("", reponse.getErreur());
-        assertFalse(reponse.getIdReferendum().isEmpty());
-        assertEquals(64, reponse.getEmpreinteCle().length());
+        Referundum referundum = organisateur.referundum(reponse.getIdReferendum()).orElseThrow();
+        assertEquals(referundum.empreinteCle(), reponse.getEmpreinteCle());
+        assertEquals(List.of("Non", "Oui"), referundum.question().reponses());
+        referundum.deposer("bob", Elgamal.encrypt(GROUPE, referundum.cle(), 1));
+    }
+
+    // Critère d'acceptation 5 d'US-05.
+    @Test
+    void uneQuestionSansExactementDeuxReponsesEstRefusee() {
+        publier("carole", "s3cret", Elgamal.keyGen(GROUPE).publique());
+
+        ReponseLancement reponse = lancer("alice", "adm1n", DANS_UNE_HEURE, "carole", List.of("Oui", "Non", "Blanc"));
+
+        assertFalse(reponse.getAccepte());
+        assertEquals("Il faut exactement deux réponses, différentes et non vides", reponse.getErreur());
     }
 
     @Test
@@ -165,11 +180,16 @@ class ServeurUrneTest {
     }
 
     private static ReponseLancement lancer(String identifiant, String motDePasse, long dateFin, String scrutateur) {
+        return lancer(identifiant, motDePasse, dateFin, scrutateur, List.of("Non", "Oui"));
+    }
+
+    private static ReponseLancement lancer(
+            String identifiant, String motDePasse, long dateFin, String scrutateur, List<String> reponses) {
         DemandeLancement demande = DemandeLancement.newBuilder()
                 .setIdentifiant(identifiant)
                 .setMotDePasse(motDePasse)
                 .setQuestion("Faut-il ouvrir le samedi ?")
-                .addAllReponses(List.of("Non", "Oui"))
+                .addAllReponses(reponses)
                 .setDateFin(dateFin)
                 .addScrutateurs(scrutateur)
                 .build();
