@@ -2,6 +2,7 @@ package fr.cerelios.crypto;
 
 import java.math.BigInteger;
 import java.security.SecureRandom;
+import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import org.jetbrains.annotations.TestOnly;
@@ -43,6 +44,34 @@ public final class Elgamal {
     }
 
     /**
+     * Clé d'un référendum : produit des parts publiques de ses scrutateurs, y = y1 × y2 × … mod p.
+     * Déchiffrer demande alors la part secrète de chacun.
+     *
+     * @throws IllegalArgumentException si une part ou leur produit n'est pas une clé valide : c'est
+     *     le cas d'un produit vide, ou d'une part qui annule celle d'un autre scrutateur
+     */
+    public static BigInteger combineCles(Groupe groupe, Collection<BigInteger> parts) {
+        Objects.requireNonNull(groupe, "groupe");
+        Objects.requireNonNull(parts, "parts");
+        parts.forEach(part -> verifieCle(groupe, part));
+        BigInteger y = parts.stream().reduce(BigInteger.ONE, (a, b) -> a.multiply(b).mod(groupe.p()));
+        verifieCle(groupe, y);
+        return y;
+    }
+
+    /**
+     * Vérifie une clé publique ou une part de clé.
+     *
+     * @throws IllegalArgumentException si {@code y} vaut 1 ou sort du sous-groupe d'ordre q
+     */
+    public static void verifieCle(Groupe groupe, BigInteger y) {
+        // Avec une clé hors du sous-groupe d'ordre q (1 ou p - 1 par exemple), v révélerait le vote.
+        if (y.equals(BigInteger.ONE) || !groupe.contient(y)) {
+            throw new IllegalArgumentException("Clé publique hors du sous-groupe d'ordre q");
+        }
+    }
+
+    /**
      * Chiffre un vote 0 ou 1 avec la clé {@code y} du référendum. Le vote est placé en exposant
      * pour que le produit de deux chiffrés soit un chiffré de la somme des votes.
      */
@@ -61,10 +90,7 @@ public final class Elgamal {
             throw new IllegalArgumentException("Le vote doit valoir 0 ou 1");
         }
         BigInteger p = groupe.p();
-        // Avec une clé hors du sous-groupe d'ordre q (1 ou p - 1 par exemple), v révélerait le vote.
-        if (y.equals(BigInteger.ONE) || !groupe.contient(y)) {
-            throw new IllegalArgumentException("Clé publique hors du sous-groupe d'ordre q");
-        }
+        verifieCle(groupe, y);
         BigInteger gVote = vote == 1 ? groupe.g() : BigInteger.ONE;
         return new Chiffre(groupe.g().modPow(r, p), gVote.multiply(y.modPow(r, p)).mod(p));
     }

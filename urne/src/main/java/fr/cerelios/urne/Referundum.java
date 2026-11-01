@@ -3,6 +3,9 @@ package fr.cerelios.urne;
 import fr.cerelios.crypto.Elgamal;
 import fr.cerelios.crypto.Elgamal.Chiffre;
 import fr.cerelios.crypto.Groupe;
+import java.math.BigInteger;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
@@ -10,10 +13,12 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashSet;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -39,6 +44,26 @@ public class Referundum {
         void depouiller(Chiffre agregat);
     }
 
+    /**
+     * Question posée aux électeurs. Elle a exactement deux réponses, codées 0 et 1 selon leur place
+     * dans la liste, et pas de vote blanc.
+     */
+    public record Question(String intitule, List<String> reponses) {
+
+        public Question {
+            Objects.requireNonNull(intitule, "intitule");
+            reponses = List.copyOf(Objects.requireNonNull(reponses, "reponses"));
+            if (intitule.isBlank()) {
+                throw new IllegalArgumentException("La question est vide");
+            }
+            if (reponses.size() != 2
+                    || reponses.stream().anyMatch(String::isBlank)
+                    || reponses.get(0).equals(reponses.get(1))) {
+                throw new IllegalArgumentException("Il faut exactement deux réponses, différentes et non vides");
+            }
+        }
+    }
+
     private static final Logger JOURNAL = Logger.getLogger(Referundum.class.getName());
     private static final SecureRandom ALEA = new SecureRandom();
 
@@ -51,7 +76,10 @@ public class Referundum {
                         return fil;
                     });
 
+    private final String id = UUID.randomUUID().toString();
     private final Groupe groupe;
+    private final Question question;
+    private final BigInteger cle;
     private final Instant dateFin;
     private final Clock horloge;
     private final Scrutateurs scrutateurs;
@@ -64,18 +92,58 @@ public class Referundum {
     // Calculé à la clôture seulement ; reste nul si aucun bulletin n'a été reçu.
     private Chiffre agregat;
 
-    /** Ouvre le référendum jusqu'à {@code dateFin}, où il sera clos automatiquement. */
-    public Referundum(Groupe groupe, Instant dateFin, Scrutateurs scrutateurs) {
-        this(groupe, dateFin, scrutateurs, Clock.systemUTC());
+    /**
+     * Ouvre le référendum jusqu'à {@code dateFin}, où il sera clos automatiquement. Les bulletins
+     * sont chiffrés avec {@code cle}.
+     *
+     * @throws IllegalArgumentException si {@code dateFin} est déjà passée ou si {@code cle} n'est pas
+     *     une clé valide
+     */
+    public Referundum(
+            Groupe groupe, Question question, BigInteger cle, Instant dateFin, Scrutateurs scrutateurs) {
+        this(groupe, question, cle, dateFin, scrutateurs, Clock.systemUTC());
         programmerCloture();
     }
 
     @TestOnly
-    Referundum(Groupe groupe, Instant dateFin, Scrutateurs scrutateurs, Clock horloge) {
+    Referundum(
+            Groupe groupe,
+            Question question,
+            BigInteger cle,
+            Instant dateFin,
+            Scrutateurs scrutateurs,
+            Clock horloge) {
         this.groupe = Objects.requireNonNull(groupe, "groupe");
+        this.question = Objects.requireNonNull(question, "question");
+        this.cle = Objects.requireNonNull(cle, "cle");
         this.dateFin = Objects.requireNonNull(dateFin, "dateFin");
         this.scrutateurs = Objects.requireNonNull(scrutateurs, "scrutateurs");
         this.horloge = Objects.requireNonNull(horloge, "horloge");
+        Elgamal.verifieCle(groupe, cle);
+        if (!dateFin.isAfter(horloge.instant())) {
+            throw new IllegalArgumentException("La date de fin est déjà passée");
+        }
+    }
+
+    public String id() {
+        return id;
+    }
+
+    public Question question() {
+        return question;
+    }
+
+    public BigInteger cle() {
+        return cle;
+    }
+
+    /** Empreinte SHA-256 de la clé, affichée pour que chacun vérifie qu'il chiffre avec la bonne. */
+    public String empreinteCle() {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(cle.toByteArray()));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException("SHA-256 indisponible dans ce JDK", e);
+        }
     }
 
     /** Programme la clôture à la date de fin, selon l'horloge du référendum. */

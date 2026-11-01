@@ -6,6 +6,7 @@ option java_package = "fr.cerelios.protocole.messages";
 option java_multiple_files = true;
 
 import "connexion.proto";
+import "referendum.proto";
 
 // Messages Tests (on modifira par la suite pour mettre ce qu'on veut)
 
@@ -21,5 +22,9 @@ message Message {
     TestReponse reponse_cle = 2;
     DemandeConnexion demande_connexion = 3;
     ReponseConnexion reponse_connexion = 4;
+    DemandePublicationCle demande_publication_cle = 5;
+    ReponsePublicationCle reponse_publication_cle = 6;
+    DemandeLancement demande_lancement = 7;
+    ReponseLancement reponse_lancement = 8;
   }
 }
