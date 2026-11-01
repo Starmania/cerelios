@@ -2,6 +2,7 @@ package fr.cerelios.urne;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -20,6 +21,7 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import org.junit.jupiter.api.Test;
@@ -109,12 +111,14 @@ class ReferundumTest {
     void aLaDateDeFinLUrnePublieLesBulletinsEtLAgregatPuisSolliciteLesScrutateurs()
             throws DechiffrementImpossibleException {
         List<Chiffre> votes = List.of(vote(1), vote(0), vote(1));
-        votes.forEach(r::deposer);
+        for (int i = 0; i < votes.size(); i++) {
+            r.deposer("electeur" + i, votes.get(i));
+        }
 
         horloge.regleHorloge(fin.plusSeconds(1));
 
-        assertThrows(IllegalStateException.class, () -> r.deposer(vote(1)));
-        assertEquals(votes, r.bulletins());
+        assertThrows(IllegalStateException.class, () -> r.deposer("retardataire", vote(1)));
+        assertEquals(Set.copyOf(votes), Set.copyOf(r.bulletins()));
         Chiffre agregat = r.agregat().orElseThrow();
         assertEquals(List.of(agregat), sollicitations);
         assertEquals(2, depouiller(agregat, votes.size()));
@@ -122,7 +126,7 @@ class ReferundumTest {
 
     @Test
     void lesScrutateursNeSontSollicitesQuUneFois() {
-        r.deposer(vote(1));
+        r.deposer("alice", vote(1));
         horloge.regleHorloge(fin.plusSeconds(1));
 
         r.verifFini();
@@ -146,7 +150,7 @@ class ReferundumTest {
     // Critère d'acceptation 4 d'US-15 : parade à l'attaque A9.
     @Test
     void rienNEstPublieNiDechiffrableAvantLaCloture() {
-        r.deposer(vote(1));
+        r.deposer("alice", vote(1));
         horloge.regleHorloge(fin);
 
         assertThrows(IllegalStateException.class, r::bulletins);
@@ -158,10 +162,57 @@ class ReferundumTest {
     void unBulletinHorsDuSousGroupeEstRefuse() {
         Chiffre invalide = new Chiffre(BigInteger.ZERO, BigInteger.ZERO);
 
-        assertThrows(IllegalArgumentException.class, () -> r.deposer(invalide));
+        assertThrows(IllegalArgumentException.class, () -> r.deposer("alice", invalide));
 
         horloge.regleHorloge(fin.plusSeconds(1));
         assertEquals(List.of(), r.bulletins());
+    }
+
+    // Critères d'acceptation 1 et 3 d'US-09 : un second bulletin est refusé, le premier reste le seul.
+    @Test
+    void unElecteurDejaEmargeNePeutNiRevoterNiChangerSonVote() {
+        Chiffre premier = vote(1);
+        r.deposer("alice", premier);
+
+        assertThrows(DejaEmargeException.class, () -> r.deposer("alice", vote(0)));
+
+        horloge.regleHorloge(fin.plusSeconds(1));
+        assertEquals(List.of(premier), r.bulletins());
+    }
+
+    // Critère d'acceptation 2 d'US-09 : un dépôt qui n'aboutit pas n'émarge pas l'électeur.
+    @Test
+    void apresUnDepotRefuseLElecteurPeutRecommencer() {
+        Chiffre invalide = new Chiffre(BigInteger.ZERO, BigInteger.ZERO);
+        assertThrows(IllegalArgumentException.class, () -> r.deposer("alice", invalide));
+
+        Chiffre valide = vote(1);
+        r.deposer("alice", valide);
+
+        horloge.regleHorloge(fin.plusSeconds(1));
+        assertEquals(List.of(valide), r.bulletins());
+    }
+
+    // Avec 20 bulletins, retrouver l'ordre de dépôt par hasard a une chance sur 20! (environ 10^-18).
+    @Test
+    void lesBulletinsSontPubliesDansUnOrdreSansLienAvecLeDepot() {
+        List<Chiffre> deposes = new ArrayList<>();
+        for (int i = 0; i < 20; i++) {
+            Chiffre bulletin = vote(i % 2);
+            r.deposer("electeur" + i, bulletin);
+            deposes.add(bulletin);
+        }
+
+        horloge.regleHorloge(fin.plusSeconds(1));
+
+        List<Chiffre> publies = r.bulletins();
+        assertEquals(Set.copyOf(deposes), Set.copyOf(publies));
+        assertNotEquals(deposes, publies);
+    }
+
+    @Test
+    void unDepotSansIdentifiantEstRefuse() {
+        assertThrows(NullPointerException.class, () -> r.deposer(null, vote(1)));
     }
 
     // La clôture a lieu à la date de fin sans que personne n'interroge l'urne.
@@ -170,7 +221,7 @@ class ReferundumTest {
         CompletableFuture<Chiffre> sollicitation = new CompletableFuture<>();
         Referundum reel =
                 new Referundum(GROUPE, Instant.now().plusMillis(200), sollicitation::complete);
-        reel.deposer(vote(1));
+        reel.deposer("alice", vote(1));
 
         Chiffre agregat = assertTimeoutPreemptively(Duration.ofSeconds(5), () -> sollicitation.get());
 
@@ -194,7 +245,7 @@ class ReferundumTest {
                             }
                         },
                         horloge);
-        lent.deposer(vote(1));
+        lent.deposer("alice", vote(1));
         horloge.regleHorloge(fin.plusSeconds(1));
 
         Thread cloture = new Thread(lent::verifFini);
@@ -206,7 +257,7 @@ class ReferundumTest {
                     () -> {
                         assertTrue(lent.verifFini());
                         assertTrue(lent.agregat().isPresent());
-                        assertThrows(IllegalStateException.class, () -> lent.deposer(vote(1)));
+                        assertThrows(IllegalStateException.class, () -> lent.deposer("bob", vote(1)));
                     });
         } finally {
             liberes.countDown();
@@ -224,7 +275,7 @@ class ReferundumTest {
                             throw new IllegalStateException("scrutateurs injoignables");
                         },
                         horloge);
-        enPanne.deposer(vote(1));
+        enPanne.deposer("alice", vote(1));
         horloge.regleHorloge(fin.plusSeconds(1));
 
         assertThrows(IllegalStateException.class, enPanne::verifFini);
@@ -240,7 +291,7 @@ class ReferundumTest {
         Referundum recule =
                 new Referundum(
                         GROUPE, reglable.instant().plusMillis(200), sollicitation::complete, reglable);
-        recule.deposer(vote(1));
+        recule.deposer("alice", vote(1));
         recule.programmerCloture();
 
         reglable.decalage = Duration.ofMillis(-300);
