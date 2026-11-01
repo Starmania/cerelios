@@ -46,7 +46,7 @@ public class Referundum {
 
     /**
      * Question posée aux électeurs. Elle a exactement deux réponses, codées 0 et 1 selon leur place
-     * dans la liste, et pas de vote blanc (dossier d'analyse, §6.9).
+     * dans la liste, et pas de vote blanc.
      */
     public record Question(String intitule, List<String> reponses) {
 
