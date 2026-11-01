@@ -56,6 +56,15 @@ class ElgamalTest {
     }
 
     @Test
+    void combineClesRejetteUnParametreNul() {
+        BigInteger y = Elgamal.keyGen(GROUPE).publique();
+
+        assertThrows(NullPointerException.class, () -> Elgamal.combineCles(null, List.of(y)));
+        assertThrows(NullPointerException.class, () -> Elgamal.combineCles(null, List.of()));
+        assertThrows(NullPointerException.class, () -> Elgamal.combineCles(GROUPE, null));
+    }
+
+    @Test
     void toStringNeReveleQueLaPartPublique() {
         PaireDeCles cles = Elgamal.keyGen(GROUPE);
 

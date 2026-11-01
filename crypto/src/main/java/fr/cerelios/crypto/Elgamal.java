@@ -51,6 +51,8 @@ public final class Elgamal {
      *     le cas d'un produit vide, ou d'une part qui annule celle d'un autre scrutateur
      */
     public static BigInteger combineCles(Groupe groupe, Collection<BigInteger> parts) {
+        Objects.requireNonNull(groupe, "groupe");
+        Objects.requireNonNull(parts, "parts");
         parts.forEach(part -> verifieCle(groupe, part));
         BigInteger y = parts.stream().reduce(BigInteger.ONE, (a, b) -> a.multiply(b).mod(groupe.p()));
         verifieCle(groupe, y);
