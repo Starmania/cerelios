@@ -58,7 +58,7 @@ public class Referundum {
 
     private final List<Chiffre> bulletins = new ArrayList<>();
     // Qui a voté, jamais pour quoi. Un ensemble sans ordre, séparé des bulletins : on ne peut pas
-    // rapprocher un électeur de son bulletin (dossier d'analyse, §6.8).
+    // rapprocher un électeur de son bulletin.
     private final Set<String> emargement = new HashSet<>();
     private boolean clos;
     // Calculé à la clôture seulement ; reste nul si aucun bulletin n'a été reçu.
