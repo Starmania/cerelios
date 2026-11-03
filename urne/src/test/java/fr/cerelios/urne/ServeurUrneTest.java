@@ -39,7 +39,7 @@ class ServeurUrneTest {
         Authentification authentification = new Authentification();
         authentification.inscrire("carole", "s3cret", Set.of(Role.ELECTEUR, Role.SCRUTATEUR));
         authentification.inscrire("alice", "adm1n", Set.of(Role.ADMINISTRATEUR));
-        organisateur = new Organisateur(GROUPE, agregat -> {});
+        organisateur = new Organisateur(GROUPE, (id, agregat) -> {});
         serveur = new ServeurUrne(0, authentification, organisateur);
     }
 

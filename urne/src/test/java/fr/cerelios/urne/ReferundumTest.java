@@ -83,11 +83,16 @@ class ReferundumTest {
 
     // Agrégats reçus par les scrutateurs, un par sollicitation.
     List<Chiffre> sollicitations = new ArrayList<>();
+    Referundum.Scrutateurs scrutateurs = (id, agregat) -> sollicitations.add(agregat);
 
-    Referundum r = new Referundum(GROUPE, QUESTION, CLES.publique(), fin, sollicitations::add, horloge);
+    Referundum r = new Referundum(GROUPE, QUESTION, CLES.publique(), fin, scrutateurs, horloge);
 
     private static Chiffre vote(int choix) {
         return Elgamal.encrypt(GROUPE, CLES.publique(), choix);
+    }
+
+    private static Referundum.Scrutateurs vers(CompletableFuture<Chiffre> sollicitation) {
+        return (id, agregat) -> sollicitation.complete(agregat);
     }
 
     private static int depouiller(Chiffre agregat, int borne) throws DechiffrementImpossibleException {
@@ -220,7 +225,7 @@ class ReferundumTest {
     // Critère d'acceptation 2 d'US-05 : la clé propre à chaque référendum est vérifiée dans OrganisateurTest.
     @Test
     void chaqueReferendumASonIdentifiant() {
-        Referundum autre = new Referundum(GROUPE, QUESTION, CLES.publique(), fin, sollicitations::add, horloge);
+        Referundum autre = new Referundum(GROUPE, QUESTION, CLES.publique(), fin, scrutateurs, horloge);
 
         assertNotEquals(r.id(), autre.id());
     }
@@ -228,7 +233,7 @@ class ReferundumTest {
     // Critère d'acceptation 1 d'US-05 : l'empreinte affichée à l'administrateur.
     @Test
     void lEmpreinteEstLeSha256DeLaCle() {
-        Referundum referundum = new Referundum(GROUPE, QUESTION, GROUPE.g(), fin, sollicitations::add, horloge);
+        Referundum referundum = new Referundum(GROUPE, QUESTION, GROUPE.g(), fin, scrutateurs, horloge);
 
         assertEquals("dbc1b4c900ffe48d575b5da5c638040125f65db0fe3e24494b76ea986457d986", referundum.empreinteCle());
     }
@@ -238,7 +243,7 @@ class ReferundumTest {
     void uneDateDeFinDejaPasseeEstRefusee() {
         assertThrows(
                 IllegalArgumentException.class,
-                () -> new Referundum(GROUPE, QUESTION, CLES.publique(), debut, sollicitations::add, horloge));
+                () -> new Referundum(GROUPE, QUESTION, CLES.publique(), debut, scrutateurs, horloge));
     }
 
     // Critère d'acceptation 5 d'US-05.
@@ -255,7 +260,21 @@ class ReferundumTest {
     void uneCleInvalideEstRefusee() {
         assertThrows(
                 IllegalArgumentException.class,
-                () -> new Referundum(GROUPE, QUESTION, BigInteger.ONE, fin, sollicitations::add, horloge));
+                () -> new Referundum(GROUPE, QUESTION, BigInteger.ONE, fin, scrutateurs, horloge));
+    }
+
+    // Avec plusieurs référendums (US-06), les scrutateurs doivent savoir lequel ils dépouillent.
+    @Test
+    void lesScrutateursRecoiventLIdentifiantDuReferendum() {
+        List<String> ids = new ArrayList<>();
+        Referundum referundum =
+                new Referundum(GROUPE, QUESTION, CLES.publique(), fin, (id, agregat) -> ids.add(id), horloge);
+        referundum.deposer("alice", vote(1));
+        horloge.regleHorloge(fin.plusSeconds(1));
+
+        referundum.verifFini();
+
+        assertEquals(List.of(referundum.id()), ids);
     }
 
     // La clôture a lieu à la date de fin sans que personne n'interroge l'urne.
@@ -264,7 +283,7 @@ class ReferundumTest {
         CompletableFuture<Chiffre> sollicitation = new CompletableFuture<>();
         Referundum reel =
                 new Referundum(
-                        GROUPE, QUESTION, CLES.publique(), Instant.now().plusMillis(200), sollicitation::complete);
+                        GROUPE, QUESTION, CLES.publique(), Instant.now().plusMillis(200), vers(sollicitation));
         reel.deposer("alice", vote(1));
 
         Chiffre agregat = assertTimeoutPreemptively(Duration.ofSeconds(5), () -> sollicitation.get());
@@ -282,7 +301,7 @@ class ReferundumTest {
                         QUESTION,
                         CLES.publique(),
                         fin,
-                        agregat -> {
+                        (id, agregat) -> {
                             sollicites.countDown();
                             try {
                                 liberes.await();
@@ -319,7 +338,7 @@ class ReferundumTest {
                         QUESTION,
                         CLES.publique(),
                         fin,
-                        agregat -> {
+                        (id, agregat) -> {
                             throw new IllegalStateException("scrutateurs injoignables");
                         },
                         horloge);
@@ -342,7 +361,7 @@ class ReferundumTest {
                         QUESTION,
                         CLES.publique(),
                         reglable.instant().plusMillis(200),
-                        sollicitation::complete,
+                        vers(sollicitation),
                         reglable);
         recule.deposer("alice", vote(1));
         recule.programmerCloture();

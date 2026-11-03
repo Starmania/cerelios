@@ -27,7 +27,7 @@ class OrganisateurTest {
     private static final Question QUESTION = new Question("Faut-il ouvrir le samedi ?", List.of("Non", "Oui"));
     private static final Instant DANS_UNE_HEURE = Instant.now().plus(Duration.ofHours(1));
 
-    Organisateur organisateur = new Organisateur(GROUPE, agregat -> {});
+    Organisateur organisateur = new Organisateur(GROUPE, (id, agregat) -> {});
 
     private void publierUnePart(String scrutateur) {
         organisateur.publierPart(scrutateur, Elgamal.keyGen(GROUPE).publique());
@@ -38,7 +38,7 @@ class OrganisateurTest {
     void uneFoisLesClesPublieesLeReferendumEstOuvertEtDepouillableParSesScrutateurs()
             throws DechiffrementImpossibleException {
         CompletableFuture<Chiffre> sollicitation = new CompletableFuture<>();
-        Organisateur avecDepouillement = new Organisateur(GROUPE, sollicitation::complete);
+        Organisateur avecDepouillement = new Organisateur(GROUPE, (id, agregat) -> sollicitation.complete(agregat));
         PaireDeCles carole = Elgamal.keyGen(GROUPE);
         PaireDeCles david = Elgamal.keyGen(GROUPE);
         avecDepouillement.publierPart("carole", carole.publique());
