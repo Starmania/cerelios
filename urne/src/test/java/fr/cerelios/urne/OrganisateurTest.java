@@ -16,9 +16,11 @@ import java.math.BigInteger;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import org.junit.jupiter.api.Test;
 
 class OrganisateurTest {
@@ -27,7 +29,7 @@ class OrganisateurTest {
     private static final Question QUESTION = new Question("Faut-il ouvrir le samedi ?", List.of("Non", "Oui"));
     private static final Instant DANS_UNE_HEURE = Instant.now().plus(Duration.ofHours(1));
 
-    Organisateur organisateur = new Organisateur(GROUPE, agregat -> {});
+    Organisateur organisateur = new Organisateur(GROUPE, (id, agregat) -> {});
 
     private void publierUnePart(String scrutateur) {
         organisateur.publierPart(scrutateur, Elgamal.keyGen(GROUPE).publique());
@@ -38,7 +40,7 @@ class OrganisateurTest {
     void uneFoisLesClesPublieesLeReferendumEstOuvertEtDepouillableParSesScrutateurs()
             throws DechiffrementImpossibleException {
         CompletableFuture<Chiffre> sollicitation = new CompletableFuture<>();
-        Organisateur avecDepouillement = new Organisateur(GROUPE, sollicitation::complete);
+        Organisateur avecDepouillement = new Organisateur(GROUPE, (id, agregat) -> sollicitation.complete(agregat));
         PaireDeCles carole = Elgamal.keyGen(GROUPE);
         PaireDeCles david = Elgamal.keyGen(GROUPE);
         avecDepouillement.publierPart("carole", carole.publique());
@@ -111,8 +113,49 @@ class OrganisateurTest {
         assertTrue(organisateur.referundum(referundum.id()).isPresent());
     }
 
+    // Critère d'acceptation 1 d'US-06 : bulletins, émargements et résultats restent séparés.
+    @Test
+    void unReferendumTermineEtUnNouveauCoexistentSeparement() throws DechiffrementImpossibleException {
+        Map<String, CompletableFuture<Chiffre>> agregats = new ConcurrentHashMap<>();
+        Organisateur plusieurs =
+                new Organisateur(GROUPE, (id, agregat) -> attente(agregats, id).complete(agregat));
+
+        PaireDeCles premiereCle = Elgamal.keyGen(GROUPE);
+        plusieurs.publierPart("carole", premiereCle.publique());
+        Referundum premier = plusieurs.lancer(QUESTION, Instant.now().plusMillis(500), Set.of("carole"));
+        premier.deposer("alice", Elgamal.encrypt(GROUPE, premier.cle(), 1));
+        Chiffre agregatPremier =
+                assertTimeoutPreemptively(Duration.ofSeconds(5), () -> attente(agregats, premier.id()).get());
+        assertTrue(premier.verifFini());
+
+        PaireDeCles secondeCle = Elgamal.keyGen(GROUPE);
+        plusieurs.publierPart("carole", secondeCle.publique());
+        Referundum second = plusieurs.lancer(QUESTION, Instant.now().plusMillis(500), Set.of("carole"));
+        // Alice a voté au premier référendum, pas au second : son émargement ne la bloque pas.
+        second.deposer("alice", Elgamal.encrypt(GROUPE, second.cle(), 0));
+        second.deposer("bob", Elgamal.encrypt(GROUPE, second.cle(), 0));
+        Chiffre agregatSecond =
+                assertTimeoutPreemptively(Duration.ofSeconds(5), () -> attente(agregats, second.id()).get());
+
+        assertEquals(Optional.of(premier), plusieurs.referundum(premier.id()));
+        assertEquals(Optional.of(second), plusieurs.referundum(second.id()));
+        assertEquals(1, premier.bulletins().size());
+        assertEquals(2, second.bulletins().size());
+        assertEquals(1, depouiller(agregatPremier, premiereCle, 1));
+        assertEquals(0, depouiller(agregatSecond, secondeCle, 2));
+    }
+
     @Test
     void unePartInvalideEstRefusee() {
         assertThrows(IllegalArgumentException.class, () -> organisateur.publierPart("carole", BigInteger.ONE));
+    }
+
+    private static CompletableFuture<Chiffre> attente(Map<String, CompletableFuture<Chiffre>> agregats, String id) {
+        return agregats.computeIfAbsent(id, cle -> new CompletableFuture<>());
+    }
+
+    private static int depouiller(Chiffre agregat, PaireDeCles cle, int borne) throws DechiffrementImpossibleException {
+        BigInteger partiel = Elgamal.dechiffrementPartiel(GROUPE, agregat, cle.secrete());
+        return Elgamal.decrypt(GROUPE, agregat, List.of(partiel), borne);
     }
 }

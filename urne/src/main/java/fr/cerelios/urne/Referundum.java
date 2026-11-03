@@ -39,9 +39,12 @@ import org.jetbrains.annotations.TestOnly;
  */
 public class Referundum {
 
-    /** Sollicités une seule fois, à la clôture, pour déchiffrer l'agrégat. */
+    /**
+     * Sollicités une seule fois, à la clôture, pour déchiffrer l'agrégat. Chaque référendum a sa
+     * propre clé : son identifiant dit aux scrutateurs quelle part secrète utiliser.
+     */
     public interface Scrutateurs {
-        void depouiller(Chiffre agregat);
+        void depouiller(String idReferendum, Chiffre agregat);
     }
 
     /**
@@ -181,7 +184,7 @@ public class Referundum {
         }
         // Hors du verrou : des scrutateurs lents ne bloquent ni l'urne ni la minuterie.
         if (aDepouiller != null) {
-            scrutateurs.depouiller(aDepouiller);
+            scrutateurs.depouiller(id, aDepouiller);
         }
         return true;
     }
