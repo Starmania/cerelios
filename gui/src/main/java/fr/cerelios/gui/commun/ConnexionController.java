@@ -70,9 +70,9 @@ public class ConnexionController {
         boutonActif(false);
 
         new Thread(() -> {
-            try (Socket socket = new Socket("localhost", 8080);//port a changer quand on connectera le serv
-                 OutputStream out = socket.getOutputStream();
-                 InputStream in = socket.getInputStream()) {
+            try (Socket socket = new Socket("localhost", 8080); // port a changer quand on connectera le serv
+                    OutputStream out = socket.getOutputStream();
+                    InputStream in = socket.getInputStream()) {
 
                 DemandeConnexion demande = DemandeConnexion.newBuilder()
                         .setIdentifiant(identifiant)
@@ -93,7 +93,8 @@ public class ConnexionController {
                         if (reponse.getAcceptee() && reponse.getRolesList().contains(roleAttendu)) {
                             onConnect.accept(identifiant);
                         } else {
-                            afficherErreur("Identifiant, mot de passe ou rôle incorrect.");//erreur si mot de passe incorrect
+                            afficherErreur("Identifiant, mot de passe ou rôle incorrect.");// erreur si mot de passe
+                                                                                           // incorrect
                         }
                     } else {
                         afficherErreur("Réponse invalide du serveur.");
