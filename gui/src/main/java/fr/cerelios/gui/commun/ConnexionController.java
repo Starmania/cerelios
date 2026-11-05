@@ -3,6 +3,7 @@ package fr.cerelios.gui.commun;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.Socket;
+import java.util.Objects;
 import java.util.function.Consumer;
 
 import fr.cerelios.protocole.messages.DemandeConnexion;
@@ -28,8 +29,8 @@ public class ConnexionController {
     private final Label erreurLabel;
 
     public ConnexionController(RoleCompte roleAttendu, Consumer<String> onConnect) {
-        this.roleAttendu = roleAttendu;
-        this.onConnect = onConnect;
+        this.roleAttendu = Objects.requireNonNull(roleAttendu, "roleAttendu");
+        this.onConnect = Objects.requireNonNull(onConnect, "onConnect");
 
         Label titre = new Label("Connexion - " + EspaceApp.libelle(roleAttendu));
         titre.getStyleClass().add("titre-page");
@@ -70,38 +71,39 @@ public class ConnexionController {
         boutonActif(false);
 
         new Thread(() -> {
-            try (Socket socket = new Socket("localhost", 8080); // port a changer quand on connectera le serv
-                    OutputStream out = socket.getOutputStream();
-                    InputStream in = socket.getInputStream()) {
+            // port peut etre a changer
+            try (Socket socket = new Socket("localhost", 8080)) {
+                socket.setSoTimeout(5000);
+                try (OutputStream out = socket.getOutputStream();
+                        InputStream in = socket.getInputStream()) {
 
-                DemandeConnexion demande = DemandeConnexion.newBuilder()
-                        .setIdentifiant(identifiant)
-                        .setMotDePasse(motDePasse)
-                        .build();
+                    DemandeConnexion demande = DemandeConnexion.newBuilder()
+                            .setIdentifiant(identifiant)
+                            .setMotDePasse(motDePasse)
+                            .build();
 
-                Message requete = Message.newBuilder()
-                        .setDemandeConnexion(demande)
-                        .build();
+                    Message requete = Message.newBuilder()
+                            .setDemandeConnexion(demande)
+                            .build();
 
-                requete.writeDelimitedTo(out);
+                    requete.writeDelimitedTo(out);
 
-                Message reponseMsg = Message.parseDelimitedFrom(in);
+                    Message reponseMsg = Message.parseDelimitedFrom(in);
 
-                Platform.runLater(() -> {
-                    if (reponseMsg != null && reponseMsg.hasReponseConnexion()) {
-                        ReponseConnexion reponse = reponseMsg.getReponseConnexion();
-                        if (reponse.getAcceptee() && reponse.getRolesList().contains(roleAttendu)) {
-                            onConnect.accept(identifiant);
+                    Platform.runLater(() -> {
+                        if (reponseMsg != null && reponseMsg.hasReponseConnexion()) {
+                            ReponseConnexion reponse = reponseMsg.getReponseConnexion();
+                            if (reponse.getAcceptee() && reponse.getRolesList().contains(roleAttendu)) {
+                                onConnect.accept(identifiant);
+                            } else {
+                                afficherErreur("Identifiant, mot de passe ou rôle incorrect.");// si mdp incorrect
+                            }
                         } else {
-                            afficherErreur("Identifiant, mot de passe ou rôle incorrect.");// erreur si mot de passe
-                                                                                           // incorrect
+                            afficherErreur("Réponse invalide du serveur.");
                         }
-                    } else {
-                        afficherErreur("Réponse invalide du serveur.");
-                    }
-                    boutonActif(true);
-                });
-
+                        boutonActif(true);
+                    });
+                }
             } catch (Exception e) {
                 Platform.runLater(() -> {
                     afficherErreur("Impossible de joindre le serveur de l'urne.");
