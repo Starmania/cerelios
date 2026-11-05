@@ -194,9 +194,12 @@ class ElgamalTest {
         assertThrows(NullPointerException.class, () -> Elgamal.agrege(null, valide, valide));
         assertThrows(NullPointerException.class, () -> Elgamal.agrege(GROUPE, null, valide));
         assertThrows(NullPointerException.class, () -> Elgamal.agrege(GROUPE, valide, null));
-        assertThrows(
-                NullPointerException.class,
-                () -> Elgamal.agrege(GROUPE, new Chiffre(null, valide.v()), valide));
+    }
+
+    @Test
+    void unChiffreRefuseUneComposanteNulle() {
+        assertThrows(NullPointerException.class, () -> new Chiffre(null, BigInteger.ONE));
+        assertThrows(NullPointerException.class, () -> new Chiffre(BigInteger.ONE, null));
     }
 
     @Test

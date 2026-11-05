@@ -32,6 +32,11 @@ public final class Elgamal {
     /** Vote chiffré : u = g^r mod p et v = g^vote · y^r mod p. */
     public record Chiffre(BigInteger u, BigInteger v) {
 
+        public Chiffre {
+            Objects.requireNonNull(u, "u");
+            Objects.requireNonNull(v, "v");
+        }
+
         /**
          * Empreinte du chiffré : SHA-256 de u puis de v, chacun précédé de sa longueur, en
          * hexadécimal. Elle identifie le bulletin sans rien dire du vote : deux chiffrés du même
