@@ -88,6 +88,9 @@ public class Referundum {
     // Qui a voté, jamais pour quoi. Un ensemble sans ordre, séparé des bulletins : on ne peut pas
     // rapprocher un électeur de son bulletin.
     private final Set<String> emargement = new HashSet<>();
+    // Empreintes des bulletins reçus : un même chiffré déposé deux fois donnerait deux fois le même
+    // reçu, et un électeur pourrait recopier le bulletin d'un autre.
+    private final Set<String> recus = new HashSet<>();
     private boolean clos;
     // Calculé à la clôture seulement ; reste nul si aucun bulletin n'a été reçu.
     private Chiffre agregat;
@@ -194,7 +197,8 @@ public class Referundum {
      *
      * @throws IllegalStateException si le référendum est clos : le bulletin n'est pas enregistré
      * @throws DejaEmargeException si l'électeur a déjà voté : seul son premier bulletin compte
-     * @throws IllegalArgumentException si le bulletin est hors du sous-groupe d'ordre q
+     * @throws IllegalArgumentException si le bulletin est hors du sous-groupe d'ordre q, ou si ce
+     *     même chiffré est déjà dans l'urne
      */
     public synchronized String deposer(String identifiant, Chiffre bulletin) {
         Objects.requireNonNull(identifiant, "identifiant");
@@ -209,9 +213,15 @@ public class Referundum {
         if (!groupe.contient(bulletin.u()) || !groupe.contient(bulletin.v())) {
             throw new IllegalArgumentException("Bulletin hors du sous-groupe d'ordre q");
         }
+        // Calculé avant l'enregistrement : pas de bulletin enregistré sans reçu.
+        String recu = bulletin.empreinte();
+        if (recus.contains(recu)) {
+            throw new IllegalArgumentException("Bulletin déjà présent dans l'urne");
+        }
         bulletins.add(bulletin);
         emargement.add(identifiant);
-        return bulletin.empreinte();
+        recus.add(recu);
+        return recu;
     }
 
     /**
