@@ -25,8 +25,10 @@ public class RecuController {
 
     public Parent getVue() {
         // Sélectionnable mais pas modifiable, pour qu'on puisse le copier à la main.
-        TextArea champ = new TextArea(recu.substring(0, 32) + "\n" + recu.substring(32));
+        // Retour à la ligne automatique : un saut de ligne inséré serait copié avec le reçu.
+        TextArea champ = new TextArea(recu);
         champ.setEditable(false);
+        champ.setWrapText(true);
         champ.setPrefRowCount(2);
         champ.setStyle("-fx-font-family: monospace");
 
