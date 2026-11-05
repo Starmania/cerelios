@@ -371,4 +371,59 @@ class ReferundumTest {
         assertTimeoutPreemptively(Duration.ofSeconds(5), () -> sollicitation.get());
         assertTrue(recule.verifFini());
     }
+
+    @Test
+    void leRecuEstLEmpreinteDuBulletinEnregistre() {
+        Chiffre bulletin = vote(1);
+
+        String recu = r.deposer("alice", bulletin);
+
+        assertEquals(bulletin.empreinte(), recu);
+        horloge.regleHorloge(fin.plusSeconds(1));
+        assertTrue(r.bulletins().stream().anyMatch(b -> b.empreinte().equals(recu)));
+    }
+
+    @Test
+    void leRecuNeReveleRienDuVote() {
+        assertNotEquals(r.deposer("alice", vote(1)), r.deposer("bob", vote(1)));
+    }
+
+    @Test
+    void unBulletinRefuseNeDonnePasDeRecu() {
+        Chiffre invalide = new Chiffre(BigInteger.ZERO, BigInteger.ZERO);
+        assertThrows(IllegalArgumentException.class, () -> r.deposer("alice", invalide));
+
+        horloge.regleHorloge(fin.plusSeconds(1));
+        assertThrows(IllegalStateException.class, () -> r.deposer("alice", vote(1)));
+        assertEquals(List.of(), r.bulletins());
+    }
+
+    @Test
+    void unBulletinRefuseLaisseLElecteurVoter() {
+        Chiffre invalide = new Chiffre(BigInteger.ZERO, BigInteger.ZERO);
+        assertThrows(IllegalArgumentException.class, () -> r.deposer("alice", invalide));
+
+        Chiffre bulletin = vote(1);
+        assertEquals(bulletin.empreinte(), r.deposer("alice", bulletin));
+    }
+
+    @Test
+    void unSecondBulletinDuMemeElecteurNeDonnePasDeRecu() {
+        Chiffre premier = vote(1);
+        r.deposer("alice", premier);
+
+        assertThrows(DejaEmargeException.class, () -> r.deposer("alice", vote(0)));
+        horloge.regleHorloge(fin.plusSeconds(1));
+        assertEquals(List.of(premier), r.bulletins());
+    }
+
+    @Test
+    void unBulletinRecopieNeDonnePasDeRecu() {
+        Chiffre bulletin = vote(1);
+        r.deposer("alice", bulletin);
+
+        assertThrows(IllegalArgumentException.class, () -> r.deposer("bob", bulletin));
+        horloge.regleHorloge(fin.plusSeconds(1));
+        assertEquals(List.of(bulletin), r.bulletins());
+    }
 }
