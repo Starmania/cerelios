@@ -1,106 +1,157 @@
-/* ===== Charte graphique Cerelios : bleu nuit + gris clair, sobre et lisible ===== */
-
 .root {
-    /* Palette (couleurs nommées, réutilisées plus bas) */
-    -c-primaire: #1E3A5F;          /* bleu nuit : en-tête, boutons, titres */
-    -c-primaire-survol: #2A4D7C;   /* bleu nuit un peu plus clair au survol */
-    -c-fond: #F3F5F8;              /* gris très clair : fond des pages */
-    -c-bordure: #D9DFE7;           /* gris clair : contours */
-    -c-selection: #E8EEF6;         /* bleu très pâle : élément sélectionné */
-    -c-texte: #1F2937;             /* quasi noir : texte courant */
-    -c-texte-doux: #6B7280;        /* gris : texte secondaire */
-    -c-erreur: #B42318;            /* rouge sobre : messages d'erreur */
+  -c-primaire: #1e3a5f;
+  -c-primaire-survol: #2a4d7c;
+  -c-fond: #f3f5f8;
+  -c-bordure: #d9dfe7;
+  -c-selection: #e8eef6;
+  -c-texte: #1f2937;
+  -c-texte-doux: #6b7280;
+  -c-erreur: #b42318;
 
-    /* Couleurs par défaut de JavaFX (focus, sélection) alignées sur la charte */
-    -fx-accent: -c-primaire;
-    -fx-focus-color: #3B6AA8;
-    -fx-faint-focus-color: transparent;
+  -fx-accent: -c-primaire;
+  -fx-focus-color: #3b6aa8;
+  -fx-faint-focus-color: transparent;
 
-    -fx-font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
-    -fx-font-size: 14px;
-    -fx-text-fill: -c-texte;
+  -fx-font-family: "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  -fx-font-size: 14px;
+  -fx-text-fill: -c-texte;
 }
 
-/* ----- Structure des pages ----- */
-.fond { -fx-background-color: -c-fond; }
+.fond {
+  -fx-background-color: -c-fond;
+}
 
-.entete { -fx-background-color: -c-primaire; -fx-padding: 14 24; }
-.entete-marque { -fx-text-fill: white; -fx-font-size: 18px; -fx-font-weight: bold; }
-.entete-sous { -fx-text-fill: #B8C7DC; -fx-font-size: 13px; }
+.entete {
+  -fx-background-color: -c-primaire;
+  -fx-padding: 14 24;
+}
+.entete-marque {
+  -fx-text-fill: white;
+  -fx-font-size: 18px;
+  -fx-font-weight: bold;
+}
+.entete-sous {
+  -fx-text-fill: #b8c7dc;
+  -fx-font-size: 13px;
+}
 
 .carte {
-    -fx-background-color: white;
-    -fx-background-radius: 8;
-    -fx-border-color: -c-bordure;
-    -fx-border-radius: 8;
-    -fx-padding: 28;
-    -fx-effect: dropshadow(gaussian, rgba(16, 24, 40, 0.08), 16, 0, 0, 4);
+  -fx-background-color: white;
+  -fx-background-radius: 8;
+  -fx-border-color: -c-bordure;
+  -fx-border-radius: 8;
+  -fx-padding: 28;
+  -fx-effect: dropshadow(gaussian, rgba(16, 24, 40, 0.08), 16, 0, 0, 4);
 }
 
-/* ----- Textes ----- */
-.titre-marque { -fx-font-size: 32px; -fx-font-weight: bold; -fx-text-fill: -c-primaire; }
-.sous-titre { -fx-text-fill: -c-texte-doux; }
-.titre-page { -fx-font-size: 20px; -fx-font-weight: bold; -fx-text-fill: -c-primaire; }
-.surtitre { -fx-font-size: 12px; -fx-font-weight: bold; -fx-text-fill: -c-texte-doux; }
-.question { -fx-font-size: 18px; -fx-font-weight: bold; -fx-text-fill: -c-texte; }
-.libelle-champ { -fx-font-size: 12px; -fx-font-weight: bold; -fx-text-fill: -c-texte-doux; }
-.message-erreur { -fx-text-fill: -c-erreur; }
-.vide { -fx-text-fill: -c-texte-doux; }
-
-/* ----- Champs de saisie ----- */
-.text-field, .password-field {
-    -fx-background-color: white;
-    -fx-background-radius: 6;
-    -fx-border-color: -c-bordure;
-    -fx-border-radius: 6;
-    -fx-padding: 9 12;
-    -fx-prompt-text-fill: #9CA3AF;
+.titre-marque {
+  -fx-font-size: 32px;
+  -fx-font-weight: bold;
+  -fx-text-fill: -c-primaire;
 }
-.text-field:focused, .password-field:focused { -fx-border-color: -c-primaire; }
+.sous-titre {
+  -fx-text-fill: -c-texte-doux;
+}
+.titre-page {
+  -fx-font-size: 20px;
+  -fx-font-weight: bold;
+  -fx-text-fill: -c-primaire;
+}
+.surtitre {
+  -fx-font-size: 12px;
+  -fx-font-weight: bold;
+  -fx-text-fill: -c-texte-doux;
+}
+.question {
+  -fx-font-size: 18px;
+  -fx-font-weight: bold;
+  -fx-text-fill: -c-texte;
+}
+.libelle-champ {
+  -fx-font-size: 12px;
+  -fx-font-weight: bold;
+  -fx-text-fill: -c-texte-doux;
+}
+.message-erreur {
+  -fx-text-fill: -c-erreur;
+}
+.vide {
+  -fx-text-fill: -c-texte-doux;
+}
 
-/* ----- Boutons ----- */
+.text-field,
+.password-field {
+  -fx-background-color: white;
+  -fx-background-radius: 6;
+  -fx-border-color: -c-bordure;
+  -fx-border-radius: 6;
+  -fx-padding: 9 12;
+  -fx-prompt-text-fill: #9ca3af;
+}
+.text-field:focused,
+.password-field:focused {
+  -fx-border-color: -c-primaire;
+}
+
 .bouton-principal {
-    -fx-background-color: -c-primaire;
-    -fx-background-radius: 6;
-    -fx-text-fill: white;
-    -fx-font-weight: bold;
-    -fx-padding: 10 22;
-    -fx-cursor: hand;
+  -fx-background-color: -c-primaire;
+  -fx-background-radius: 6;
+  -fx-text-fill: white;
+  -fx-font-weight: bold;
+  -fx-padding: 10 22;
+  -fx-cursor: hand;
 }
-.bouton-principal:hover { -fx-background-color: -c-primaire-survol; }
-.bouton-principal:disabled { -fx-opacity: 0.4; }
+.bouton-principal:hover {
+  -fx-background-color: -c-primaire-survol;
+}
+.bouton-principal:disabled {
+  -fx-opacity: 0.4;
+}
 
 .bouton-secondaire {
-    -fx-background-color: white;
-    -fx-background-radius: 6;
-    -fx-border-color: -c-bordure;
-    -fx-border-radius: 6;
-    -fx-text-fill: -c-primaire;
-    -fx-padding: 10 22;
-    -fx-cursor: hand;
+  -fx-background-color: white;
+  -fx-background-radius: 6;
+  -fx-border-color: -c-bordure;
+  -fx-border-radius: 6;
+  -fx-text-fill: -c-primaire;
+  -fx-padding: 10 22;
+  -fx-cursor: hand;
 }
-.bouton-secondaire:hover { -fx-background-color: -c-selection; }
+.bouton-secondaire:hover {
+  -fx-background-color: -c-selection;
+}
 
-/* ----- Liste des référendums ----- */
 .list-view {
-    -fx-background-color: white;
-    -fx-background-radius: 6;
-    -fx-border-color: -c-bordure;
-    -fx-border-radius: 6;
+  -fx-background-color: white;
+  -fx-background-radius: 6;
+  -fx-border-color: -c-bordure;
+  -fx-border-radius: 6;
 }
-.list-cell { -fx-padding: 12 14; -fx-background-color: transparent; }
-.list-cell:filled:hover { -fx-background-color: -c-fond; }
+.list-cell {
+  -fx-padding: 12 14;
+  -fx-background-color: transparent;
+}
+.list-cell:filled:hover {
+  -fx-background-color: -c-fond;
+}
 .list-cell:filled:selected,
-.list-cell:filled:selected:focused { -fx-background-color: -c-selection; -fx-text-fill: -c-primaire; }
-
-/* ----- Choix Oui / Non ----- */
-.choix-vote {
-    -fx-padding: 12 14;
-    -fx-background-radius: 6;
-    -fx-border-color: -c-bordure;
-    -fx-border-radius: 6;
-    -fx-font-size: 15px;
-    -fx-cursor: hand;
+.list-cell:filled:selected:focused {
+  -fx-background-color: -c-selection;
+  -fx-text-fill: -c-primaire;
 }
-.choix-vote:selected { -fx-border-color: -c-primaire; -fx-background-color: -c-selection; }
-.choix-vote:selected .dot { -fx-background-color: -c-primaire; }
+
+.choix-vote {
+  -fx-padding: 12 14;
+  -fx-background-radius: 6;
+  -fx-border-color: -c-bordure;
+  -fx-border-radius: 6;
+  -fx-font-size: 15px;
+  -fx-cursor: hand;
+}
+.choix-vote:selected {
+  -fx-border-color: -c-primaire;
+  -fx-background-color: -c-selection;
+}
+.choix-vote:selected .dot {
+  -fx-background-color: -c-primaire;
+}

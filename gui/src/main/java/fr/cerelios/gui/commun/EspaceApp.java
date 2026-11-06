@@ -1,5 +1,7 @@
 package fr.cerelios.gui.commun;
 
+import java.util.logging.Logger;
+
 import fr.cerelios.gui.Vues;
 import fr.cerelios.protocole.messages.RoleCompte;
 import javafx.application.Application;
@@ -9,21 +11,21 @@ import javafx.stage.Stage;
 
 /**
  * Application d'un rôle : chaque rôle se lance à part, dans sa propre fenêtre.
- * Après la connexion, seul un compte qui a le rôle de l'application entre dans son espace.
+ * Après la connexion, seul un compte qui a le rôle de l'application entre dans
+ * son espace.
  */
 public abstract class EspaceApp extends Application {
 
-    private static final String FEUILLE_STYLE =
-            EspaceApp.class.getResource("/fr/cerelios/gui/style.css").toExternalForm();
+    private static final Logger JOURNAL = Logger.getLogger(EspaceApp.class.getName());
+
+    private static final String FEUILLE_STYLE = EspaceApp.class.getResource("/fr/cerelios/gui/style.css")
+            .toExternalForm();
 
     private Stage stage;
-    // Compte connecté, null tant que personne ne l'est.
     private String identifiant;
 
-    /** Rôle qu'un compte doit avoir pour entrer dans cet espace. */
     protected abstract RoleCompte role();
 
-    /** Premier écran de l'espace, une fois le compte connecté. */
     protected abstract void afficherEspace();
 
     @Override
@@ -32,6 +34,10 @@ public abstract class EspaceApp extends Application {
         stage.setTitle("Cerelios - " + libelle(role()));
         stage.setMinWidth(560);
         stage.setMinHeight(500);
+
+        stage.setMaximized(true);
+
+        JOURNAL.info("Démarrage de l'espace " + libelle(role()));
         deconnecter();
         stage.show();
     }
@@ -40,8 +46,11 @@ public abstract class EspaceApp extends Application {
         return identifiant;
     }
 
-    /** Revient à l'écran de connexion. */
     protected void deconnecter() {
+        if (identifiant != null) {
+            JOURNAL.info("Déconnexion : identifiant=" + identifiant
+                    + ", espace=" + libelle(role()));
+        }
         identifiant = null;
         ConnexionController connexion = new ConnexionController(role(), this::connecter);
         changerVue(Vues.centre(connexion.getVue()));
@@ -49,6 +58,8 @@ public abstract class EspaceApp extends Application {
 
     private void connecter(String identifiant) {
         this.identifiant = identifiant;
+        JOURNAL.info("Connexion réussie : identifiant=" + identifiant
+                + ", espace=" + libelle(role()));
         afficherEspace();
     }
 
