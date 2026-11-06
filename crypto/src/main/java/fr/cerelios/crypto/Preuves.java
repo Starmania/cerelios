@@ -3,6 +3,7 @@ package fr.cerelios.crypto;
 import fr.cerelios.crypto.Elgamal.Chiffre;
 import fr.cerelios.crypto.Elgamal.PaireDeCles;
 import java.math.BigInteger;
+import java.util.Objects;
 
 /**
  * Preuves à divulgation nulle de connaissance, rendues non interactives par Fiat-Shamir : le défi
@@ -31,6 +32,9 @@ public final class Preuves {
      */
     public static PreuveSchnorr prouverConnaissance(
             Groupe groupe, PaireDeCles cles, String contexte) {
+        Objects.requireNonNull(groupe, "groupe");
+        Objects.requireNonNull(cles, "cles");
+        Objects.requireNonNull(contexte, "contexte");
         BigInteger w = groupe.tirerExposant();
         BigInteger a = groupe.g().modPow(w, groupe.p());
         BigInteger c = groupe.defi(SCHNORR + contexte, cles.publique(), a);
@@ -40,6 +44,10 @@ public final class Preuves {
     /** Vérifie une preuve de {@link #prouverConnaissance} pour la part publique {@code y}. */
     public static boolean verifierConnaissance(
             Groupe groupe, BigInteger y, PreuveSchnorr preuve, String contexte) {
+        Objects.requireNonNull(groupe, "groupe");
+        Objects.requireNonNull(y, "y");
+        Objects.requireNonNull(preuve, "preuve");
+        Objects.requireNonNull(contexte, "contexte");
         if (!groupe.contient(y) || !exposantValide(groupe, preuve.defi(), preuve.reponse())) {
             return false;
         }
@@ -57,6 +65,10 @@ public final class Preuves {
      */
     public static PreuveDechiffrement prouverDechiffrement(
             Groupe groupe, PaireDeCles cles, Chiffre chiffre, String contexte) {
+        Objects.requireNonNull(groupe, "groupe");
+        Objects.requireNonNull(cles, "cles");
+        Objects.requireNonNull(chiffre, "chiffre");
+        Objects.requireNonNull(contexte, "contexte");
         BigInteger p = groupe.p();
         BigInteger w = groupe.tirerExposant();
         BigInteger d = chiffre.u().modPow(cles.secrete(), p);
@@ -74,6 +86,12 @@ public final class Preuves {
             BigInteger partiel,
             PreuveDechiffrement preuve,
             String contexte) {
+        Objects.requireNonNull(groupe, "groupe");
+        Objects.requireNonNull(clePublique, "clePublique");
+        Objects.requireNonNull(chiffre, "chiffre");
+        Objects.requireNonNull(partiel, "partiel");
+        Objects.requireNonNull(preuve, "preuve");
+        Objects.requireNonNull(contexte, "contexte");
         if (!groupe.contient(clePublique)
                 || !groupe.contient(chiffre.u())
                 || !groupe.contient(partiel)

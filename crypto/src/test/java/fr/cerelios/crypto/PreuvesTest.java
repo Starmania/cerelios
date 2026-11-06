@@ -2,6 +2,7 @@ package fr.cerelios.crypto;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import fr.cerelios.crypto.Elgamal.Chiffre;
@@ -12,6 +13,7 @@ import java.math.BigInteger;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 
 class PreuvesTest {
 
@@ -132,5 +134,46 @@ class PreuvesTest {
         }
 
         assertEquals(3, Elgamal.decrypt(GROUPE, agregat, partiels, 5));
+    }
+
+    @Test
+    void lesPreuvesDeConnaissanceRefusentUnParametreNul() {
+        PaireDeCles cles = Elgamal.keyGen(GROUPE);
+        PreuveSchnorr preuve = Preuves.prouverConnaissance(GROUPE, cles, "ctx");
+        BigInteger y = cles.publique();
+
+        refuseNul(() -> Preuves.prouverConnaissance(null, cles, "ctx"));
+        refuseNul(() -> Preuves.prouverConnaissance(GROUPE, null, "ctx"));
+        refuseNul(() -> Preuves.prouverConnaissance(GROUPE, cles, null));
+
+        refuseNul(() -> Preuves.verifierConnaissance(null, y, preuve, "ctx"));
+        refuseNul(() -> Preuves.verifierConnaissance(GROUPE, null, preuve, "ctx"));
+        refuseNul(() -> Preuves.verifierConnaissance(GROUPE, y, null, "ctx"));
+        refuseNul(() -> Preuves.verifierConnaissance(GROUPE, y, preuve, null));
+    }
+
+    @Test
+    void lesPreuvesDeDechiffrementRefusentUnParametreNul() {
+        PaireDeCles cles = Elgamal.keyGen(GROUPE);
+        BigInteger y = cles.publique();
+        Chiffre chiffre = Elgamal.encrypt(GROUPE, y, 1);
+        BigInteger d = Elgamal.dechiffrementPartiel(GROUPE, chiffre, cles.secrete());
+        PreuveDechiffrement preuve = Preuves.prouverDechiffrement(GROUPE, cles, chiffre, "ctx");
+
+        refuseNul(() -> Preuves.prouverDechiffrement(null, cles, chiffre, "ctx"));
+        refuseNul(() -> Preuves.prouverDechiffrement(GROUPE, null, chiffre, "ctx"));
+        refuseNul(() -> Preuves.prouverDechiffrement(GROUPE, cles, null, "ctx"));
+        refuseNul(() -> Preuves.prouverDechiffrement(GROUPE, cles, chiffre, null));
+
+        refuseNul(() -> Preuves.verifierDechiffrement(null, y, chiffre, d, preuve, "ctx"));
+        refuseNul(() -> Preuves.verifierDechiffrement(GROUPE, null, chiffre, d, preuve, "ctx"));
+        refuseNul(() -> Preuves.verifierDechiffrement(GROUPE, y, null, d, preuve, "ctx"));
+        refuseNul(() -> Preuves.verifierDechiffrement(GROUPE, y, chiffre, null, preuve, "ctx"));
+        refuseNul(() -> Preuves.verifierDechiffrement(GROUPE, y, chiffre, d, null, "ctx"));
+        refuseNul(() -> Preuves.verifierDechiffrement(GROUPE, y, chiffre, d, preuve, null));
+    }
+
+    private static void refuseNul(Executable appel) {
+        assertThrows(NullPointerException.class, appel);
     }
 }
