@@ -43,6 +43,7 @@ public class ConnexionController {
 
         erreurLabel = new Label();
         erreurLabel.getStyleClass().add("message-erreur");
+        erreurLabel.managedProperty().bind(erreurLabel.visibleProperty());
         erreurLabel.setVisible(false);
 
         Button boutonValider = new Button("Se connecter");
@@ -60,6 +61,7 @@ public class ConnexionController {
     }
 
     private void authentifier() {
+        erreurLabel.setVisible(false);
         String identifiant = champIdentifiant.getText();
         String motDePasse = champMotDePasse.getText();
 
@@ -71,7 +73,6 @@ public class ConnexionController {
         boutonActif(false);
 
         new Thread(() -> {
-            // port peut etre a changer
             try (Socket socket = new Socket("localhost", 8080)) {
                 socket.setSoTimeout(5000);
                 try (OutputStream out = socket.getOutputStream();
@@ -93,10 +94,14 @@ public class ConnexionController {
                     Platform.runLater(() -> {
                         if (reponseMsg != null && reponseMsg.hasReponseConnexion()) {
                             ReponseConnexion reponse = reponseMsg.getReponseConnexion();
-                            if (reponse.getAcceptee() && reponse.getRolesList().contains(roleAttendu)) {
-                                onConnect.accept(identifiant);
+                            if (reponse.getAcceptee()) {
+                                if (reponse.getRolesList().contains(roleAttendu)) {
+                                    onConnect.accept(identifiant);
+                                } else {
+                                    afficherErreur("Compte non autorisé pour cet espace.");
+                                }
                             } else {
-                                afficherErreur("Identifiant, mot de passe ou rôle incorrect.");// si mdp incorrect
+                                afficherErreur("Identifiant ou mot de passe incorrect.");
                             }
                         } else {
                             afficherErreur("Réponse invalide du serveur.");
