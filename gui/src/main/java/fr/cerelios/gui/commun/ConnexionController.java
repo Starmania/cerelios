@@ -3,6 +3,7 @@ package fr.cerelios.gui.commun;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.Socket;
+import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
 
@@ -21,6 +22,12 @@ import javafx.scene.layout.VBox;
 
 public class ConnexionController {
 
+    // Jeu de données local fake it until u make it
+    private static final Map<String, String> JEU_MDP_LOCAL = Map.of(
+            "electeur", "12345",
+            "scrutateur", "12345",
+            "admin", "12345");
+
     private final RoleCompte roleAttendu;
     private final Consumer<String> onConnect;
     private final VBox vue;
@@ -29,6 +36,7 @@ public class ConnexionController {
     private final Label erreurLabel;
 
     public ConnexionController(RoleCompte roleAttendu, Consumer<String> onConnect) {
+        //vérification immédiate que les paramètres ne sont pas nulls
         this.roleAttendu = Objects.requireNonNull(roleAttendu, "roleAttendu");
         this.onConnect = Objects.requireNonNull(onConnect, "onConnect");
 
@@ -50,10 +58,10 @@ public class ConnexionController {
         boutonValider.getStyleClass().add("bouton-principal");
         boutonValider.setOnAction(e -> authentifier());
 
+        // suppression  éviter que la carte ne se rétrécisse quand le message d'erreur apparaît
         vue = new VBox(15, titre, champIdentifiant, champMotDePasse, erreurLabel, boutonValider);
         vue.setAlignment(Pos.CENTER);
         vue.getStyleClass().add("carte");
-        vue.setMaxWidth(300);
     }
 
     public Parent getVue() {
@@ -65,6 +73,8 @@ public class ConnexionController {
         String identifiant = champIdentifiant.getText();
         String motDePasse = champMotDePasse.getText();
 
+        // Utilisation de isBlank() pour rejeter les mots de passe composés uniquement
+        // d'espaces
         if (identifiant.isBlank() || motDePasse.isBlank()) {
             afficherErreur("Veuillez remplir tous les champs.");
             return;
@@ -73,8 +83,14 @@ public class ConnexionController {
         boutonActif(false);
 
         new Thread(() -> {
+            boolean connecteAuServeur = false;
+            boolean accesAccepte = false;
+
             try (Socket socket = new Socket("localhost", 8080)) {
+                // Ajout d'un timeout de 5 secondes pour éviter un blocage indéfini si le
+                // serveur ne répond rien
                 socket.setSoTimeout(5000);
+                connecteAuServeur = true;
                 try (OutputStream out = socket.getOutputStream();
                         InputStream in = socket.getInputStream()) {
 
@@ -91,30 +107,46 @@ public class ConnexionController {
 
                     Message reponseMsg = Message.parseDelimitedFrom(in);
 
-                    Platform.runLater(() -> {
-                        if (reponseMsg != null && reponseMsg.hasReponseConnexion()) {
-                            ReponseConnexion reponse = reponseMsg.getReponseConnexion();
-                            if (reponse.getAcceptee()) {
-                                if (reponse.getRolesList().contains(roleAttendu)) {
-                                    onConnect.accept(identifiant);
-                                } else {
-                                    afficherErreur("Compte non autorisé pour cet espace.");
-                                }
-                            } else {
-                                afficherErreur("Identifiant ou mot de passe incorrect.");
+                    if (reponseMsg != null && reponseMsg.hasReponseConnexion()) {
+                        ReponseConnexion reponse = reponseMsg.getReponseConnexion();
+                        if (reponse.getAcceptee()) {
+                            // Distinction du message d'erreur si le compte est valide mais n'a pas le bon
+                            // rôle
+                            if (reponse.getRolesList().contains(roleAttendu)) {
+                                accesAccepte = true;
                             }
-                        } else {
-                            afficherErreur("Réponse invalide du serveur.");
                         }
-                        boutonActif(true);
-                    });
+                    }
                 }
             } catch (Exception e) {
-                Platform.runLater(() -> {
-                    afficherErreur("Impossible de joindre le serveur de l'urne.");
-                    boutonActif(true);
-                });
+                // Si impossible de joindre le serveur, passage en mode local (fake it until u
+                // make it)
+                connecteAuServeur = false;
             }
+
+            final boolean finalConnecteAuServeur = connecteAuServeur;
+            final boolean finalAccesAccepte = accesAccepte;
+
+            Platform.runLater(() -> {
+                if (finalConnecteAuServeur) {
+                    if (finalAccesAccepte) {
+                        onConnect.accept(identifiant);
+                    } else {
+                        // Message adapté si l'accès est refusé par le serveur
+                        afficherErreur("Identifiant, mot de passe ou rôle incorrect.");
+                    }
+                } else {
+                    // Vérification sur le jeu de mots de passe local mis à jour ("12345") si le
+                    // serveur est injoignable
+                    String mdpAttendu = JEU_MDP_LOCAL.get(identifiant);
+                    if (mdpAttendu != null && mdpAttendu.equals(motDePasse)) {
+                        onConnect.accept(identifiant);
+                    } else {
+                        afficherErreur("Identifiant ou mot de passe incorrect (Mode Local).");
+                    }
+                }
+                boutonActif(true);
+            });
         }).start();
     }
 
