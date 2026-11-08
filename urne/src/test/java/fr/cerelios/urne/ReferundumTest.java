@@ -27,10 +27,12 @@ import java.util.Set;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 
 class ReferundumTest {
@@ -437,12 +439,12 @@ class ReferundumTest {
     void desVotesDeposesEnParalleleSontTousEnregistresSansPerteNiDoublon() throws Exception {
         int nombre = 50;
         List<Callable<String>> depots = new ArrayList<>();
-        CountDownLatch depart = new CountDownLatch(1);
+        CyclicBarrier depart = new CyclicBarrier(nombre + 1);
         for (int i = 0; i < nombre; i++) {
             String electeur = "electeur" + i;
             Chiffre bulletin = vote(i % 2);
             depots.add(() -> {
-                depart.await(); // tous les dépôts partent ensemble
+                depart.await();
                 return r.deposer(electeur, bulletin);
             });
         }
@@ -450,7 +452,7 @@ class ReferundumTest {
         List<String> recus = new ArrayList<>();
         try (ExecutorService fils = Executors.newFixedThreadPool(nombre)) {
             List<Future<String>> resultats = depots.stream().map(fils::submit).toList();
-            depart.countDown();
+            depart.await(5, TimeUnit.SECONDS);
             for (Future<String> resultat : resultats) {
                 recus.add(resultat.get());
             }
@@ -467,7 +469,7 @@ class ReferundumTest {
     void unElecteurQuiVoteEnParalleleNEstEnregistreQuUneFois() throws Exception {
         int tentatives = 10;
         List<Callable<String>> depots = new ArrayList<>();
-        CountDownLatch depart = new CountDownLatch(1);
+        CyclicBarrier depart = new CyclicBarrier(tentatives + 1);
         for (int i = 0; i < tentatives; i++) {
             Chiffre bulletin = vote(1);
             depots.add(() -> {
@@ -480,7 +482,7 @@ class ReferundumTest {
         int refuses = 0;
         try (ExecutorService fils = Executors.newFixedThreadPool(tentatives)) {
             List<Future<String>> resultats = depots.stream().map(fils::submit).toList();
-            depart.countDown();
+            depart.await(5, TimeUnit.SECONDS);
             for (Future<String> resultat : resultats) {
                 try {
                     resultat.get();
