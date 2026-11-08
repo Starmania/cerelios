@@ -2,6 +2,7 @@ package fr.cerelios.urne;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
@@ -23,8 +24,13 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import org.junit.jupiter.api.Test;
 
 class ReferundumTest {
@@ -425,5 +431,70 @@ class ReferundumTest {
         assertThrows(IllegalArgumentException.class, () -> r.deposer("bob", bulletin));
         horloge.regleHorloge(fin.plusSeconds(1));
         assertEquals(List.of(bulletin), r.bulletins());
+    }
+
+    @Test
+    void desVotesDeposesEnParalleleSontTousEnregistresSansPerteNiDoublon() throws Exception {
+        int nombre = 50;
+        List<Callable<String>> depots = new ArrayList<>();
+        CountDownLatch depart = new CountDownLatch(1);
+        for (int i = 0; i < nombre; i++) {
+            String electeur = "electeur" + i;
+            Chiffre bulletin = vote(i % 2);
+            depots.add(() -> {
+                depart.await(); // tous les dépôts partent ensemble
+                return r.deposer(electeur, bulletin);
+            });
+        }
+
+        List<String> recus = new ArrayList<>();
+        try (ExecutorService fils = Executors.newFixedThreadPool(nombre)) {
+            List<Future<String>> resultats = depots.stream().map(fils::submit).toList();
+            depart.countDown();
+            for (Future<String> resultat : resultats) {
+                recus.add(resultat.get());
+            }
+        }
+
+        assertEquals(nombre, Set.copyOf(recus).size(), "Chaque vote doit avoir son propre reçu");
+        horloge.regleHorloge(fin.plusSeconds(1));
+        assertEquals(nombre, r.bulletins().size(), "Aucun bulletin ne doit être perdu ni dupliqué");
+        assertEquals(nombre / 2, depouiller(r.agregat().orElseThrow(), nombre),
+                "Le total doit compter chaque vote une fois");
+    }
+
+    @Test
+    void unElecteurQuiVoteEnParalleleNEstEnregistreQuUneFois() throws Exception {
+        int tentatives = 10;
+        List<Callable<String>> depots = new ArrayList<>();
+        CountDownLatch depart = new CountDownLatch(1);
+        for (int i = 0; i < tentatives; i++) {
+            Chiffre bulletin = vote(1);
+            depots.add(() -> {
+                depart.await();
+                return r.deposer("alice", bulletin);
+            });
+        }
+
+        int acceptes = 0;
+        int refuses = 0;
+        try (ExecutorService fils = Executors.newFixedThreadPool(tentatives)) {
+            List<Future<String>> resultats = depots.stream().map(fils::submit).toList();
+            depart.countDown();
+            for (Future<String> resultat : resultats) {
+                try {
+                    resultat.get();
+                    acceptes++;
+                } catch (ExecutionException e) {
+                    assertInstanceOf(DejaEmargeException.class, e.getCause());
+                    refuses++;
+                }
+            }
+        }
+
+        assertEquals(1, acceptes, "Un seul bulletin d'alice doit être accepté");
+        assertEquals(tentatives - 1, refuses);
+        horloge.regleHorloge(fin.plusSeconds(1));
+        assertEquals(1, r.bulletins().size());
     }
 }

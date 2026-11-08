@@ -105,9 +105,13 @@ public abstract class ServeurSocket implements AutoCloseable {
      */
     @Override
     public synchronized void close() throws IOException {
-        if (ecoute != null) {
-            ecoute.close();
+        try {
+            if (ecoute != null) {
+                ecoute.close();
+            }
+        } finally {
+            // Même si la fermeture de l'écoute échoue, les clients en cours sont arrêtés.
+            clients.shutdownNow();
         }
-        clients.shutdownNow();
     }
 }
