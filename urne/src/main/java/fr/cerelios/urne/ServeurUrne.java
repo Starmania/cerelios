@@ -1,24 +1,39 @@
 package fr.cerelios.urne;
 
+import com.google.protobuf.ByteString;
+import fr.cerelios.crypto.Elgamal.Chiffre;
 import fr.cerelios.protocole.ServeurSocket;
 import fr.cerelios.protocole.messages.DemandeConnexion;
+import fr.cerelios.protocole.messages.DemandeDepot;
 import fr.cerelios.protocole.messages.DemandeLancement;
+import fr.cerelios.protocole.messages.DemandeListeReferendums;
 import fr.cerelios.protocole.messages.DemandePublicationCle;
 import fr.cerelios.protocole.messages.Message;
+import fr.cerelios.protocole.messages.ReferendumOuvert;
 import fr.cerelios.protocole.messages.ReponseConnexion;
+import fr.cerelios.protocole.messages.ReponseDepot;
 import fr.cerelios.protocole.messages.ReponseLancement;
+import fr.cerelios.protocole.messages.ReponseListeReferendums;
 import fr.cerelios.protocole.messages.ReponsePublicationCle;
 import fr.cerelios.protocole.messages.RoleCompte;
 import fr.cerelios.urne.Referundum.Question;
 import java.math.BigInteger;
 import java.time.Instant;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
+import java.util.logging.Logger;
 
-/** Serveur de l'urne : répond aux demandes de connexion, de publication de clé et de lancement. */
+/**
+ * Serveur de l'urne : connexion, publication de clé, lancement, liste des
+ * référendums et dépôt.
+ */
 public class ServeurUrne extends ServeurSocket {
 
-    // Même refus pour un mauvais mot de passe et un mauvais rôle : il ne dit rien du compte à un attaquant.
+    private static final Logger JOURNAL = Logger.getLogger(ServeurUrne.class.getName());
+
+    // Même refus pour un mauvais mot de passe et un mauvais rôle : il ne dit rien
+    // du compte à un attaquant.
     private static final String COMPTE_NON_AUTORISE = "Compte non autorisé";
 
     private final Authentification authentification;
@@ -36,8 +51,11 @@ public class ServeurUrne extends ServeurSocket {
         switch (requete.getPayloadCase()) {
             case DEMANDE_CONNEXION -> reponse.setReponseConnexion(connecter(requete.getDemandeConnexion()));
             case DEMANDE_PUBLICATION_CLE ->
-                    reponse.setReponsePublicationCle(publierCle(requete.getDemandePublicationCle()));
+                reponse.setReponsePublicationCle(publierCle(requete.getDemandePublicationCle()));
             case DEMANDE_LANCEMENT -> reponse.setReponseLancement(lancer(requete.getDemandeLancement()));
+            case DEMANDE_LISTE_REFERENDUMS ->
+                reponse.setReponseListeReferendums(lister(requete.getDemandeListeReferendums()));
+            case DEMANDE_DEPOT -> reponse.setReponseDepot(deposer(requete.getDemandeDepot()));
             default -> {
                 return null;
             }
@@ -83,6 +101,47 @@ public class ServeurUrne extends ServeurSocket {
                     .setEmpreinteCle(referundum.empreinteCle())
                     .build();
         } catch (IllegalArgumentException e) {
+            return reponse.setErreur(e.getMessage()).build();
+        }
+    }
+
+    private ReponseListeReferendums lister(DemandeListeReferendums demande) {
+        ReponseListeReferendums.Builder reponse = ReponseListeReferendums.newBuilder();
+        if (!aLeRole(demande.getIdentifiant(), demande.getMotDePasse(), Role.ELECTEUR)) {
+            return reponse.setErreur(COMPTE_NON_AUTORISE).build();
+        }
+        for (Referundum r : organisateur.ouverts()) {
+            reponse.addReferendums(ReferendumOuvert.newBuilder()
+                    .setId(r.id())
+                    .setQuestion(r.question().intitule())
+                    .addAllReponses(r.question().reponses())
+                    .setCle(ByteString.copyFrom(r.cle().toByteArray())));
+        }
+        return reponse.build();
+    }
+
+    // DÉPÔT : noms de champs supposés, à aligner sur ton .proto
+    private ReponseDepot deposer(DemandeDepot demande) {
+        ReponseDepot.Builder reponse = ReponseDepot.newBuilder();
+        if (!aLeRole(demande.getIdentifiant(), demande.getMotDePasse(), Role.ELECTEUR)) {
+            return reponse.setErreur(COMPTE_NON_AUTORISE).build();
+        }
+        Optional<Referundum> referundum = organisateur.referundum(demande.getIdReferendum());
+        if (referundum.isEmpty()) {
+            return reponse.setErreur("Référendum inconnu").build();
+        }
+        try {
+            Chiffre bulletin = new Chiffre(
+                    new BigInteger(1, demande.getU().toByteArray()),
+                    new BigInteger(1, demande.getV().toByteArray()));
+            String recu = referundum.get().deposer(demande.getIdentifiant(), bulletin);
+            // Qui a voté et où, jamais pour quoi (le serveur ne le voit d'ailleurs pas).
+            JOURNAL.info("Bulletin déposé : électeur=" + demande.getIdentifiant().replaceAll("\\p{Cntrl}", "?")
+                    + ", référendum=" + demande.getIdReferendum().replaceAll("\\p{Cntrl}", "?"));
+            return reponse.setAccepte(true).setRecu(recu).build();
+        } catch (DejaEmargeException e) {
+            return reponse.setErreur("Vous avez déjà voté").build();
+        } catch (IllegalStateException | IllegalArgumentException e) {
             return reponse.setErreur(e.getMessage()).build();
         }
     }

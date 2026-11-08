@@ -60,5 +60,11 @@
                 <gui.mainClass>fr.cerelios.gui.scrutateur.ScrutateurApp</gui.mainClass>
             </properties>
         </profile>
+        <profile>
+            <id>administrateur</id>
+            <properties>
+                <gui.mainClass>fr.cerelios.gui.administrateur.AdminApp</gui.mainClass>
+            </properties>
+        </profile>
     </profiles>
 </project>

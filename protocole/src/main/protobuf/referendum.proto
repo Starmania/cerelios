@@ -32,10 +32,46 @@ message DemandeLancement {
   repeated string scrutateurs = 6;
 }
 
+// Bulletin chiffré d'un électeur : u et v, les deux composantes du chiffré Elgamal.
+message DemandeDepot {
+  string identifiant = 1;
+  string mot_de_passe = 2;
+  string id_referendum = 3;
+  bytes u = 4;
+  bytes v = 5;
+}
+
+// Réponse de l'urne : le reçu si le bulletin est accepté, sinon la raison du refus.
+message ReponseDepot {
+  bool accepte = 1;
+  string erreur = 2;
+  string recu = 3;
+}
+
 // Réponse de l'urne : l'identifiant et l'empreinte de la clé si le lancement est accepté, l'erreur sinon.
 message ReponseLancement {
   bool accepte = 1;
   string erreur = 2;
   string id_referendum = 3;
   string empreinte_cle = 4;
+}
+
+// Liste des référendums ouverts, avec la clé publique pour chiffrer.
+message DemandeListeReferendums {
+  string identifiant = 1;
+  string mot_de_passe = 2;
+}
+
+message ReferendumOuvert {
+  string id = 1;
+  string question = 2;
+  // Deux réponses, codées 0 et 1 selon leur place.
+  repeated string reponses = 3;
+  bytes cle = 4;
+}
+
+// erreur n'est renseignée que si la demande est refusée.
+message ReponseListeReferendums {
+  repeated ReferendumOuvert referendums = 1;
+  string erreur = 2;
 }

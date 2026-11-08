@@ -1,0 +1,73 @@
+package fr.cerelios.gui.electeur;
+
+import com.google.protobuf.ByteString;
+import fr.cerelios.crypto.Elgamal;
+import fr.cerelios.crypto.Elgamal.Chiffre;
+import fr.cerelios.crypto.Groupe;
+import fr.cerelios.gui.ReferendumAffiche;
+import fr.cerelios.protocole.ClientSocket;
+import fr.cerelios.protocole.messages.DemandeDepot;
+import fr.cerelios.protocole.messages.DemandeListeReferendums;
+import fr.cerelios.protocole.messages.Message;
+import java.io.IOException;
+import java.math.BigInteger;
+import java.util.List;
+
+/** Échanges de l'électeur avec l'urne. */
+public final class UrneClient {
+
+    private static final Groupe GROUPE = Groupe.RFC_3526;
+    private static final ClientSocket CLIENT = ClientSocket.parDefaut();
+
+    private UrneClient() {
+    }
+
+    /**
+     * Chiffre {@code vote} (0 ou 1), le dépose auprès de l'urne et renvoie le reçu.
+     */
+    public static String voter(String id, String mdp, ReferendumAffiche ref, int vote) throws IOException {
+        if (ref.id() == null || ref.cle() == null) {
+            throw new IOException("Ce référendum est une démonstration : il n'existe pas dans l'urne");
+        }
+        Chiffre bulletin = Elgamal.encrypt(GROUPE, ref.cle(), vote);
+        // DÉPÔT : noms de champs supposés, à aligner sur ton .proto
+        DemandeDepot demande = DemandeDepot.newBuilder()
+                .setIdentifiant(id)
+                .setMotDePasse(mdp)
+                .setIdReferendum(ref.id())
+                .setU(ByteString.copyFrom(bulletin.u().toByteArray()))
+                .setV(ByteString.copyFrom(bulletin.v().toByteArray()))
+                .build();
+        Message rep = CLIENT.envoyer(Message.newBuilder().setDemandeDepot(demande).build());
+        if (!rep.hasReponseDepot()) {
+            throw new IOException("Réponse inattendue de l'urne");
+        }
+        if (!rep.getReponseDepot().getAccepte()) {
+            throw new IOException(rep.getReponseDepot().getErreur());
+        }
+        return rep.getReponseDepot().getRecu();
+    }
+
+    /** Référendums ouverts, avec leur clé publique. */
+    public static List<ReferendumAffiche> lister(String id, String mdp) throws IOException {
+        DemandeListeReferendums demande = DemandeListeReferendums.newBuilder()
+                .setIdentifiant(id)
+                .setMotDePasse(mdp)
+                .build();
+        Message rep = CLIENT.envoyer(Message.newBuilder().setDemandeListeReferendums(demande).build());
+        if (!rep.hasReponseListeReferendums()) {
+            throw new IOException("Réponse inattendue de l'urne");
+        }
+        if (!rep.getReponseListeReferendums().getErreur().isEmpty()) {
+            throw new IOException(rep.getReponseListeReferendums().getErreur());
+        }
+        return rep.getReponseListeReferendums().getReferendumsList().stream()
+                .map(r -> new ReferendumAffiche(
+                        r.getId(),
+                        r.getQuestion(),
+                        r.getQuestion(),
+                        List.copyOf(r.getReponsesList()),
+                        new BigInteger(1, r.getCle().toByteArray())))
+                .toList();
+    }
+}

@@ -29,14 +29,16 @@ public class ElecteurApp extends EspaceApp {
     private void afficherVote(ReferendumAffiche referendum) {
         VoteController vote = new VoteController(
                 referendum,
-                this::afficherEspace,   // Retour
-                this::voter);           // Voter -> reçu
+                this::afficherEspace, // Retour
+                this::voter); // Voter -> reçu
         changerVue(Vues.avecEntete(vote.getVue()));
     }
 
     /**
-     * Chiffre le vote hors du fil JavaFX : le chiffrement, et la génération de la clé au premier
-     * vote, figeraient l'écran. La page de vote est remplacée tout de suite, pour qu'on ne puisse
+     * Chiffre le vote hors du fil JavaFX : le chiffrement, et la génération de la
+     * clé au premier
+     * vote, figeraient l'écran. La page de vote est remplacée tout de suite, pour
+     * qu'on ne puisse
      * pas voter deux fois en cliquant de nouveau.
      */
     private void voter(int choix) {
