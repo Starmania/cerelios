@@ -23,7 +23,7 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.util.Duration;
-import java.util.Objects;
+
 
 /**
  * Écran de choix du référendum, commun aux espaces qui portent sur un
@@ -59,25 +59,23 @@ public class ChoixReferendumController {
         this(identifiant, surDeconnexion, surChoix, ChoixReferendumController::referendumsDemo);
     }
 
+    /** Liste fournie par {@code chargeur}, appelé hors du fil JavaFX. */
     public ChoixReferendumController(String identifiant, Runnable surDeconnexion,
             Consumer<ReferendumAffiche> surChoix, Callable<List<ReferendumAffiche>> chargeur) {
-        this.identifiant = Objects.requireNonNull(identifiant, "identifiant");
-        this.surDeconnexion = Objects.requireNonNull(surDeconnexion, "surDeconnexion");
-        this.surChoix = Objects.requireNonNull(surChoix, "surChoix");
-        this.chargeur = Objects.requireNonNull(chargeur, "chargeur");
+        this.identifiant = identifiant;
+        this.surDeconnexion = surDeconnexion;
+        this.surChoix = surChoix;
+        this.chargeur = chargeur;
     }
 
     public Parent getVue() {
-        Label titre = new Label("Choix du référendum");
+        Label titre = new Label("Référendums en cours");
         titre.getStyleClass().add("titre-page");
         Label connecte = new Label("Connecté en tant que " + identifiant);
         connecte.getStyleClass().add("sous-titre");
 
-        liste.setPlaceholder(vide);
-
-        Button choisir = new Button("Voter");
-
         vide.getStyleClass().add("vide");
+        liste.setPlaceholder(vide);
         liste.setPrefHeight(220);
 
         // Double-clic sur un référendum = le choisir
@@ -87,6 +85,7 @@ public class ChoixReferendumController {
             }
         });
 
+        Button choisir = new Button("Choisir");
         choisir.getStyleClass().add("bouton-principal");
         choisir.setDefaultButton(true);
         choisir.disableProperty().bind(liste.getSelectionModel().selectedItemProperty().isNull());
