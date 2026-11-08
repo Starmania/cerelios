@@ -73,9 +73,12 @@ public final class UrneMain {
      */
     private static int chargerComptes(Authentification authentification, Path fichier) throws IOException {
         if (!Files.isReadable(fichier)) {
-            throw new IllegalArgumentException("Fichier des comptes introuvable : " + fichier.toAbsolutePath()
-                    + " (lance l'urne depuis la racine du projet ou utilise -Dcerelios.comptes=...)");
+            JOURNAL.warning("Fichier des comptes introuvable (" + fichier.toAbsolutePath()
+                    + "). Création d'un administrateur par défaut (admin/admin).");
+            authentification.inscrire("admin", "admin", Set.of(Role.ADMINISTRATEUR));
+            return 1;
         }
+
         int nombre = 0;
         int numero = 0;
         for (String brute : Files.readAllLines(fichier)) {
