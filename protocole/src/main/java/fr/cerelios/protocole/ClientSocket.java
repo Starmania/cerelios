@@ -9,8 +9,10 @@ import java.net.Socket;
 import fr.cerelios.protocole.messages.Message;
 
 /**
- * Client TCP du protocole Cerelios : une requête, une réponse (messages protobuf délimités).
- * L'hôte et le port sont configurables ; par défaut ils viennent des propriétés système
+ * Client TCP du protocole Cerelios : une requête, une réponse (messages
+ * protobuf délimités).
+ * L'hôte et le port sont configurables ; par défaut ils viennent des propriétés
+ * système
  * {@code cerelios.host} et {@code cerelios.port}, puis de localhost:8080.
  */
 public class ClientSocket {
