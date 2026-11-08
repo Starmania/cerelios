@@ -1,11 +1,14 @@
 package fr.cerelios.urne;
 
+import fr.cerelios.crypto.Elgamal.Chiffre;
 import fr.cerelios.protocole.ServeurSocket;
 import fr.cerelios.protocole.messages.DemandeConnexion;
+import fr.cerelios.protocole.messages.DemandeDepot;
 import fr.cerelios.protocole.messages.DemandeLancement;
 import fr.cerelios.protocole.messages.DemandePublicationCle;
 import fr.cerelios.protocole.messages.Message;
 import fr.cerelios.protocole.messages.ReponseConnexion;
+import fr.cerelios.protocole.messages.ReponseDepot;
 import fr.cerelios.protocole.messages.ReponseLancement;
 import fr.cerelios.protocole.messages.ReponsePublicationCle;
 import fr.cerelios.protocole.messages.RoleCompte;
@@ -13,13 +16,15 @@ import fr.cerelios.urne.Referundum.Question;
 import java.math.BigInteger;
 import java.time.Instant;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 
-/** Serveur de l'urne : répond aux demandes de connexion, de publication de clé et de lancement. */
+/** Serveur de l'urne : répond aux demandes de connexion, de publication de clé, de lancement et de dépôt. */
 public class ServeurUrne extends ServeurSocket {
 
     // Même refus pour un mauvais mot de passe et un mauvais rôle : il ne dit rien du compte à un attaquant.
     private static final String COMPTE_NON_AUTORISE = "Compte non autorisé";
+    private static final String REFERENDUM_INCONNU = "Référendum inconnu";
 
     private final Authentification authentification;
     private final Organisateur organisateur;
@@ -38,6 +43,7 @@ public class ServeurUrne extends ServeurSocket {
             case DEMANDE_PUBLICATION_CLE ->
                     reponse.setReponsePublicationCle(publierCle(requete.getDemandePublicationCle()));
             case DEMANDE_LANCEMENT -> reponse.setReponseLancement(lancer(requete.getDemandeLancement()));
+            case DEMANDE_DEPOT -> reponse.setReponseDepot(deposer(requete.getDemandeDepot()));
             default -> {
                 return null;
             }
@@ -83,6 +89,27 @@ public class ServeurUrne extends ServeurSocket {
                     .setEmpreinteCle(referundum.empreinteCle())
                     .build();
         } catch (IllegalArgumentException e) {
+            return reponse.setErreur(e.getMessage()).build();
+        }
+    }
+
+    private ReponseDepot deposer(DemandeDepot demande) {
+        ReponseDepot.Builder reponse = ReponseDepot.newBuilder();
+        if (!aLeRole(demande.getIdentifiant(), demande.getMotDePasse(), Role.ELECTEUR)) {
+            return reponse.setErreur(COMPTE_NON_AUTORISE).build();
+        }
+        Optional<Referundum> referundum = organisateur.referundum(demande.getIdReferendum());
+        if (referundum.isEmpty()) {
+            return reponse.setErreur(REFERENDUM_INCONNU).build();
+        }
+        Chiffre bulletin = new Chiffre(
+                new BigInteger(1, demande.getU().toByteArray()),
+                new BigInteger(1, demande.getV().toByteArray()));
+        try {
+            String recu = referundum.get().deposer(demande.getIdentifiant(), bulletin);
+            return reponse.setAccepte(true).setRecu(recu).build();
+        } catch (IllegalStateException | IllegalArgumentException e) {
+            // Clos, déjà émargé ou bulletin invalide : l'électeur apprend pourquoi.
             return reponse.setErreur(e.getMessage()).build();
         }
     }

@@ -26,5 +26,7 @@ message Message {
     ReponsePublicationCle reponse_publication_cle = 6;
     DemandeLancement demande_lancement = 7;
     ReponseLancement reponse_lancement = 8;
+    DemandeDepot demande_depot = 9;
+    ReponseDepot reponse_depot = 10;
   }
 }
