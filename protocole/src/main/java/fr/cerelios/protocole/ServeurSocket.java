@@ -1,51 +1,81 @@
 package fr.cerelios.protocole;
 
 import fr.cerelios.protocole.messages.Message;
-import fr.cerelios.protocole.messages.TestReponse;
 
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * Serveur Socket réseau gérant la réception et l'aiguillage des messages du protocole.
  */
-public abstract class ServeurSocket {
+public abstract class ServeurSocket implements AutoCloseable {
 
+    // Plus long que le délai du client (5 s)
+    public static final int DELAI_LECTURE_PAR_DEFAUT_MS = 10_000;
+
+    private final int delaiLectureMs;
+    private final ExecutorService clients = Executors.newVirtualThreadPerTaskExecutor();
+    private ServerSocket ecoute;
     private int port;
 
     public ServeurSocket(int port) {
+        this(port, DELAI_LECTURE_PAR_DEFAUT_MS);
+    }
+
+    public ServeurSocket(int port, int delaiLectureMs) {
         this.port = port;
+        this.delaiLectureMs = delaiLectureMs;
     }
 
     /**
-     * Démare la boucle d'écoute du serveur Socket.
-     * Pour chaque connexion client acceptée, la communication est déléguée
-     * à la méthode {@link #traiterClient(Socket)}.
+     * Réserve le port sans encore accepter de client, et le renvoie.
+     *
+     * @return int
      */
+    public synchronized int ouvrir() throws IOException {
+        if (ecoute == null) {
+            ecoute = creerEcoute(port);
+            port = ecoute.getLocalPort();
+        }
+        return port;
+    }
+
+    /**
+     * Crée la socket d'écoute.
+     *
+     * @return ServerSocket
+     */
+    protected ServerSocket creerEcoute(int port) throws IOException {
+        return new ServerSocket(port);
+    }
+
     public void demarrer() {
-        try (ServerSocket serverSocket = new ServerSocket(port)) {
-            port = serverSocket.getLocalPort();
-            while (!serverSocket.isClosed()) {
-                Socket socket = serverSocket.accept();
-                traiterClient(socket);
+        try {
+            ouvrir();
+            while (!ecoute.isClosed()) {
+                Socket socket = ecoute.accept();
+                clients.submit(() -> traiterClient(socket));
             }
-        } catch (Exception e) {
-            System.err.println("Erreur serveur : " + e.getMessage());
+        } catch (IOException e) {
+            if (ecoute == null || !ecoute.isClosed()) {
+                System.err.println("Erreur serveur : " + e.getMessage());
+            }
         }
     }
 
-    /**
-     * Traite un échange individuel avec un client connecté.
-     *
-     * @param socket la connexion {@link Socket} avec le client
-     */
     public void traiterClient(Socket socket) {
         try (
-            InputStream in = socket.getInputStream();
-            OutputStream out = socket.getOutputStream()
+            Socket connexion = socket;
+            InputStream in = connexion.getInputStream();
+            OutputStream out = connexion.getOutputStream()
         ) {
+            // Un client qui n'envoie rien ne doit pas garder son fil indéfiniment.
+            connexion.setSoTimeout(delaiLectureMs);
 
             Message requete = Message.parseDelimitedFrom(in);
             if (requete == null) return;
@@ -68,5 +98,16 @@ public abstract class ServeurSocket {
 
     public int getPort() {
         return port;
+    }
+
+    /**
+     * Arrête d'accepter des clients et interrompt ceux en cours.
+     */
+    @Override
+    public synchronized void close() throws IOException {
+        if (ecoute != null) {
+            ecoute.close();
+        }
+        clients.shutdownNow();
     }
 }

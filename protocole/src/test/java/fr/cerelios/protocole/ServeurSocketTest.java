@@ -149,6 +149,45 @@ class ServeurSocketTest {
         client1Inactif.close();
     }
 
+    @Test
+    void unClientMuetNeBloquePasLesAutres() throws Exception {
+        try (ServeurSocket serveur = creerServeurTest(0)) {
+            int port = demarrerEnFond(serveur);
+
+            try (Socket muet = connecter(port); Socket actif = connecter(port)) {
+                actif.setSoTimeout(2_000);
+                Message reponse = envoyer(actif, requeteDemande);
+                assertEquals(Message.PayloadCase.REPONSE_CLE, reponse.getPayloadCase());
+            }
+        }
+    }
+
+    @Test
+    void unClientMuetFinitParEtreDeconnecte() throws Exception {
+        ServeurSocket avecDelaiCourt = new ServeurSocket(0, 100) {
+            @Override
+            protected Message traiterMessage(Message requete) {
+                return null;
+            }
+        };
+        try (avecDelaiCourt) {
+            int port = demarrerEnFond(avecDelaiCourt);
+
+            try (Socket muet = connecter(port)) {
+                muet.setSoTimeout(2_000);
+                assertEquals(-1, muet.getInputStream().read());
+            }
+        }
+    }
+
+    private static int demarrerEnFond(ServeurSocket serveur) throws Exception {
+        int port = serveur.ouvrir();
+        Thread boucle = new Thread(serveur::demarrer, "serveur de test");
+        boucle.setDaemon(true);
+        boucle.start();
+        return port;
+    }
+
     private Socket connecter(int port) throws Exception {
         return new Socket("localhost", port);
     }
