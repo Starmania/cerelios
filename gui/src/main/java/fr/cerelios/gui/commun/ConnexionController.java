@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
@@ -62,7 +63,7 @@ public class ConnexionController {
     }
 
     private final RoleCompte roleAttendu;
-    private final Consumer<String> onConnect;
+    private final BiConsumer<String, String> onConnect;
     private final ClientSocket client = ClientSocket.parDefaut();
     private final StackPane vue;
     private final Button boutonValider;
@@ -70,7 +71,7 @@ public class ConnexionController {
     private final PasswordField champMotDePasse;
     private final Label erreurLabel;
 
-    public ConnexionController(RoleCompte roleAttendu, Consumer<String> onConnect) {
+    public ConnexionController(RoleCompte roleAttendu, BiConsumer<String, String> onConnect) {
         this.roleAttendu = Objects.requireNonNull(roleAttendu, "roleAttendu");
         this.onConnect = Objects.requireNonNull(onConnect, "onConnect");
 
@@ -154,7 +155,7 @@ public class ConnexionController {
 
             Platform.runLater(() -> {
                 if (finalResultat == Resultat.ACCEPTE) {
-                    onConnect.accept(identifiant);
+                    onConnect.accept(identifiant, motDePasse);
                 } else {
                     afficherErreur(message(finalResultat, finalModeLocal));
                 }

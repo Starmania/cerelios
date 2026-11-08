@@ -19,6 +19,7 @@ import fr.cerelios.protocole.messages.RoleCompte;
 import fr.cerelios.urne.Referundum.Question;
 import java.math.BigInteger;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -107,7 +108,8 @@ public class ServeurUrne extends ServeurSocket {
 
     private ReponseListeReferendums lister(DemandeListeReferendums demande) {
         ReponseListeReferendums.Builder reponse = ReponseListeReferendums.newBuilder();
-        if (!aLeRole(demande.getIdentifiant(), demande.getMotDePasse(), Role.ELECTEUR)) {
+        if (!aUnDesRoles(demande.getIdentifiant(), demande.getMotDePasse(),
+                Role.ELECTEUR, Role.SCRUTATEUR)) {
             return reponse.setErreur(COMPTE_NON_AUTORISE).build();
         }
         for (Referundum r : organisateur.ouverts()) {
@@ -151,4 +153,11 @@ public class ServeurUrne extends ServeurSocket {
                 .filter(roles -> roles.contains(role))
                 .isPresent();
     }
+
+    private boolean aUnDesRoles(String identifiant, String motDePasse, Role... roles) {
+        return authentification.authentifier(identifiant, motDePasse)
+                .filter(possedes -> Arrays.stream(roles).anyMatch(possedes::contains))
+                .isPresent();
+    }
+
 }

@@ -21,8 +21,12 @@ public class ElecteurApp extends EspaceApp {
 
     @Override
     protected void afficherEspace() {
+        final String id = identifiant();
+        final String mdp = motDePasse();
+        // Liste réelle, demandée à l'urne : plus aucun référendum de démonstration.
         ChoixReferendumController choix = new ChoixReferendumController(
-                identifiant(), this::deconnecter, this::afficherVote);
+                id, this::deconnecter, this::afficherVote,
+                () -> UrneClient.lister(id, mdp));
         changerVue(Vues.avecEntete(choix.getVue()));
     }
 

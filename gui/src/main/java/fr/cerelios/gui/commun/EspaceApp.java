@@ -23,6 +23,7 @@ public abstract class EspaceApp extends Application {
 
     private Stage stage;
     private String identifiant;
+    private String motDePasse;
 
     protected abstract RoleCompte role();
 
@@ -46,20 +47,24 @@ public abstract class EspaceApp extends Application {
         return identifiant;
     }
 
+    protected String motDePasse() {
+        return motDePasse;
+    }
+
     protected void deconnecter() {
         if (identifiant != null) {
-            JOURNAL.info("Déconnexion : identifiant=" + identifiant
-                    + ", espace=" + libelle(role()));
+            JOURNAL.info("Déconnexion : identifiant=" + identifiant + ", espace=" + libelle(role()));
         }
         identifiant = null;
+        motDePasse = null;
         ConnexionController connexion = new ConnexionController(role(), this::connecter);
         changerVue(Vues.centre(connexion.getVue()));
     }
 
-    private void connecter(String identifiant) {
+    private void connecter(String identifiant, String motDePasse) {
         this.identifiant = identifiant;
-        JOURNAL.info("Connexion réussie : identifiant=" + identifiant
-                + ", espace=" + libelle(role()));
+        this.motDePasse = motDePasse; // c'est cette ligne qui manque probablement
+        JOURNAL.info("Connexion réussie : identifiant=" + identifiant + ", espace=" + libelle(role()));
         afficherEspace();
     }
 
