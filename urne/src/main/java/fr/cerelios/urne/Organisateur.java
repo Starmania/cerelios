@@ -4,6 +4,7 @@ import fr.cerelios.crypto.Elgamal;
 import fr.cerelios.crypto.Groupe;
 import fr.cerelios.urne.Referundum.Question;
 import java.math.BigInteger;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
@@ -11,6 +12,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import org.jetbrains.annotations.TestOnly;
 
 /**
  * Lance les référendums à partir des parts de clé publiées par les scrutateurs. Une part ne sert
@@ -20,14 +22,21 @@ public class Organisateur {
 
     private final Groupe groupe;
     private final Referundum.Scrutateurs scrutateurs;
+    private final Clock horloge;
 
     // Part publique de chaque scrutateur, en attente du prochain référendum qui le désigne.
     private final Map<String, BigInteger> parts = new HashMap<>();
     private final Map<String, Referundum> referendums = new HashMap<>();
 
     public Organisateur(Groupe groupe, Referundum.Scrutateurs scrutateurs) {
+        this(groupe, scrutateurs, Clock.systemUTC());
+    }
+
+    @TestOnly
+    Organisateur(Groupe groupe, Referundum.Scrutateurs scrutateurs, Clock horloge) {
         this.groupe = Objects.requireNonNull(groupe, "groupe");
         this.scrutateurs = Objects.requireNonNull(scrutateurs, "scrutateurs");
+        this.horloge = Objects.requireNonNull(horloge, "horloge");
     }
 
     /**
@@ -56,7 +65,8 @@ public class Organisateur {
             throw new IllegalArgumentException("Clé non publiée par : " + String.join(", ", sansPart));
         }
         BigInteger cle = Elgamal.combineCles(groupe, designes.stream().map(parts::get).toList());
-        Referundum referundum = new Referundum(groupe, question, cle, dateFin, scrutateurs);
+        Referundum referundum = new Referundum(groupe, question, cle, dateFin, scrutateurs, horloge);
+        referundum.programmerCloture();
         referendums.put(referundum.id(), referundum);
         parts.keySet().removeAll(designes);
         return referundum;

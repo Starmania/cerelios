@@ -7,22 +7,33 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.protobuf.ByteString;
 import fr.cerelios.crypto.Elgamal;
+import fr.cerelios.crypto.Elgamal.Chiffre;
 import fr.cerelios.crypto.Groupe;
 import fr.cerelios.protocole.messages.DemandeConnexion;
+import fr.cerelios.protocole.messages.DemandeDepot;
 import fr.cerelios.protocole.messages.DemandeLancement;
 import fr.cerelios.protocole.messages.DemandePublicationCle;
 import fr.cerelios.protocole.messages.Message;
 import fr.cerelios.protocole.messages.ReponseConnexion;
+import fr.cerelios.protocole.messages.ReponseDepot;
 import fr.cerelios.protocole.messages.ReponseLancement;
 import fr.cerelios.protocole.messages.ReponsePublicationCle;
 import fr.cerelios.protocole.messages.RoleCompte;
 import fr.cerelios.protocole.messages.TestDemande;
+import fr.cerelios.urne.Referundum.Question;
 import java.math.BigInteger;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
@@ -31,12 +42,15 @@ class ServeurUrneTest {
     private static final Groupe GROUPE = Groupe.RFC_3526;
     private static final long DANS_UNE_HEURE = Instant.now().getEpochSecond() + 3600;
 
+    private static final Question QUESTION = new Question("Faut-il ouvrir le samedi ?", List.of("Non", "Oui"));
+
+    private static Authentification authentification;
     private static Organisateur organisateur;
     private static ServeurUrne serveur;
 
     @BeforeAll
     static void inscrireLesComptes() {
-        Authentification authentification = new Authentification();
+        authentification = new Authentification();
         authentification.inscrire("carole", "s3cret", Set.of(Role.ELECTEUR, Role.SCRUTATEUR));
         authentification.inscrire("alice", "adm1n", Set.of(Role.ADMINISTRATEUR));
         organisateur = new Organisateur(GROUPE, (id, agregat) -> {});
@@ -169,6 +183,113 @@ class ServeurUrneTest {
         assertTrue(lancer("alice", "adm1n", DANS_UNE_HEURE, "carole").getAccepte());
     }
 
+    // Critère d'acceptation 1 d'US-10.
+    @Test
+    void unBulletinApresLaClotureEstRefuseAvecUnMessage() {
+        Instant maintenant = Instant.now();
+        HorlogeControle horloge = new HorlogeControle(maintenant);
+        Organisateur organisateurTest = new Organisateur(GROUPE, (id, agregat) -> {}, horloge);
+        ServeurUrne serveurTest = new ServeurUrne(0, authentification, organisateurTest);
+        organisateurTest.publierPart("carole", Elgamal.keyGen(GROUPE).publique());
+        Instant fin = maintenant.plusSeconds(60);
+        Referundum referundum = organisateurTest.lancer(QUESTION, fin, Set.of("carole"));
+        horloge.regleHorloge(fin.plusSeconds(1));
+
+        Chiffre bulletin = Elgamal.encrypt(GROUPE, referundum.cle(), 1);
+        ReponseDepot reponse = deposer(serveurTest, "carole", "s3cret", referundum.id(), bulletin);
+
+        assertFalse(reponse.getAccepte());
+        assertEquals("Référendum clos : bulletin refusé", reponse.getErreur());
+        assertEquals("", reponse.getRecu());
+        assertEquals(List.of(), referundum.bulletins());
+        assertTrue(referundum.agregat().isEmpty());
+    }
+
+    @Test
+    void unBulletinATempsDonneUnRecuEtUnSecondEstRefuse() {
+        Referundum referundum = unReferendumOuvert();
+        Chiffre bulletin = Elgamal.encrypt(GROUPE, referundum.cle(), 1);
+
+        ReponseDepot premier = deposer(serveur, "carole", "s3cret", referundum.id(), bulletin);
+        ReponseDepot second = deposer(
+                serveur, "carole", "s3cret", referundum.id(), Elgamal.encrypt(GROUPE, referundum.cle(), 0));
+
+        assertTrue(premier.getAccepte());
+        assertEquals(bulletin.empreinte(), premier.getRecu());
+        assertFalse(second.getAccepte());
+        assertEquals("Électeur déjà émargé, bulletin refusé : carole", second.getErreur());
+    }
+
+    @Test
+    void seulUnElecteurPeutDeposerSurUnReferendumConnu() {
+        Referundum referundum = unReferendumOuvert();
+        Chiffre bulletin = Elgamal.encrypt(GROUPE, referundum.cle(), 1);
+
+        assertEquals("Compte non autorisé", deposer(serveur, "alice", "adm1n", referundum.id(), bulletin).getErreur());
+        assertEquals("Référendum inconnu", deposer(serveur, "carole", "s3cret", "inconnu", bulletin).getErreur());
+    }
+
+    // Des bulletins déposés en même temps par le réseau sont tous enregistrés, sans perte ni doublon.
+    @Test
+    void desDepotsEnParallelePassentTousParLeServeur() throws Exception {
+        int nombre = 8;
+        Instant maintenant = Instant.now();
+        HorlogeControle horloge = new HorlogeControle(maintenant);
+        Organisateur organisateurTest = new Organisateur(GROUPE, (id, agregat) -> {}, horloge);
+        ServeurUrne serveurTest = new ServeurUrne(0, authentification, organisateurTest);
+        organisateurTest.publierPart("carole", Elgamal.keyGen(GROUPE).publique());
+        Instant fin = maintenant.plusSeconds(60);
+        Referundum referundum = organisateurTest.lancer(QUESTION, fin, Set.of("carole"));
+
+        // nombre fils de dépôt + le fil du test : personne ne part avant que tous soient prêts.
+        CyclicBarrier depart = new CyclicBarrier(nombre + 1);
+        List<Callable<ReponseDepot>> depots = new ArrayList<>();
+        for (int i = 0; i < nombre; i++) {
+            String electeur = "votant" + i;
+            authentification.inscrire(electeur, "v0te", Set.of(Role.ELECTEUR));
+            Chiffre bulletin = Elgamal.encrypt(GROUPE, referundum.cle(), i % 2);
+            depots.add(() -> {
+                depart.await();
+                return deposer(serveurTest, electeur, "v0te", referundum.id(), bulletin);
+            });
+        }
+
+        List<String> recus = new ArrayList<>();
+        try (ExecutorService fils = Executors.newFixedThreadPool(nombre)) {
+            List<Future<ReponseDepot>> resultats = depots.stream().map(fils::submit).toList();
+            // Délai : si un fil ne démarre pas, le test échoue au lieu de bloquer.
+            depart.await(5, TimeUnit.SECONDS);
+            for (Future<ReponseDepot> resultat : resultats) {
+                ReponseDepot reponse = resultat.get();
+                assertTrue(reponse.getAccepte(), reponse.getErreur());
+                recus.add(reponse.getRecu());
+            }
+        }
+
+        assertEquals(nombre, Set.copyOf(recus).size(), "Chaque bulletin doit avoir son propre reçu");
+        horloge.regleHorloge(fin.plusSeconds(1));
+        assertEquals(nombre, referundum.bulletins().size(), "Aucun bulletin ne doit être perdu ni dupliqué");
+    }
+
+    /** Lance un référendum par les vrais messages, puis le retrouve par son identifiant. */
+    private static Referundum unReferendumOuvert() {
+        publier("carole", "s3cret", Elgamal.keyGen(GROUPE).publique());
+        ReponseLancement lancement = lancer("alice", "adm1n", DANS_UNE_HEURE, "carole");
+        return organisateur.referundum(lancement.getIdReferendum()).orElseThrow();
+    }
+
+    private static ReponseDepot deposer(
+            ServeurUrne cible, String identifiant, String motDePasse, String idReferendum, Chiffre bulletin) {
+        DemandeDepot demande = DemandeDepot.newBuilder()
+                .setIdentifiant(identifiant)
+                .setMotDePasse(motDePasse)
+                .setIdReferendum(idReferendum)
+                .setU(ByteString.copyFrom(bulletin.u().toByteArray()))
+                .setV(ByteString.copyFrom(bulletin.v().toByteArray()))
+                .build();
+        return cible.traiterMessage(Message.newBuilder().setDemandeDepot(demande).build()).getReponseDepot();
+    }
+
     private static ReponsePublicationCle publier(String identifiant, String motDePasse, BigInteger part) {
         DemandePublicationCle demande = DemandePublicationCle.newBuilder()
                 .setIdentifiant(identifiant)
@@ -188,7 +309,7 @@ class ServeurUrneTest {
         DemandeLancement demande = DemandeLancement.newBuilder()
                 .setIdentifiant(identifiant)
                 .setMotDePasse(motDePasse)
-                .setQuestion("Faut-il ouvrir le samedi ?")
+                .setQuestion(QUESTION.intitule())
                 .addAllReponses(reponses)
                 .setDateFin(dateFin)
                 .addScrutateurs(scrutateur)
