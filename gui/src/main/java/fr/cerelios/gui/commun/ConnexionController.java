@@ -202,7 +202,7 @@ public class ConnexionController {
     }
 
     private String message(Resultat resultat, boolean modeLocal) {
-        String suffixe = modeLocal ? " (mode local)" : "";
+        String suffixe = modeLocal ? " " : "";
         return switch (resultat) {
             case IDENTIFIANTS_INVALIDES -> "Identifiant ou mot de passe incorrect." + suffixe;
             case ROLE_REFUSE -> "Ce compte n'a pas accès à cet espace." + suffixe;

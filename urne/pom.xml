@@ -19,4 +19,18 @@
             <artifactId>protocole</artifactId>
         </dependency>
     </dependencies>
+
+    <build>
+        <plugins>
+            <!-- Lancement de l'urne : ./mvnw -pl urne exec:java -->
+            <plugin>
+                <groupId>org.codehaus.mojo</groupId>
+                <artifactId>exec-maven-plugin</artifactId>
+                <version>3.5.0</version>
+                <configuration>
+                    <mainClass>fr.cerelios.urne.UrneMain</mainClass>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
 </project>
