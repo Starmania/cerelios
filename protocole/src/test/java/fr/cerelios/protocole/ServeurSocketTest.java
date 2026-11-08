@@ -6,10 +6,12 @@ import fr.cerelios.protocole.messages.TestReponse;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.net.SocketException;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -147,6 +149,108 @@ class ServeurSocketTest {
         assertTrue(client2Termine.await(2, TimeUnit.SECONDS), "Le client 2 aurait du etre traite sans etre bloque");
 
         client1Inactif.close();
+    }
+
+    @Test
+    void unClientMuetNeBloquePasLesAutres() throws Exception {
+        try (ServeurSocket serveur = creerServeurTest(0)) {
+            int port = demarrerEnFond(serveur);
+
+            try (Socket muet = connecter(port); Socket actif = connecter(port)) {
+                actif.setSoTimeout(2_000);
+                Message reponse = envoyer(actif, requeteDemande);
+                assertEquals(Message.PayloadCase.REPONSE_CLE, reponse.getPayloadCase());
+            }
+        }
+    }
+
+    @Test
+    void unClientMuetFinitParEtreDeconnecte() throws Exception {
+        ServeurSocket avecDelaiCourt = new ServeurSocket(0, 100) {
+            @Override
+            protected Message traiterMessage(Message requete) {
+                return null;
+            }
+        };
+        try (avecDelaiCourt) {
+            int port = demarrerEnFond(avecDelaiCourt);
+
+            try (Socket muet = connecter(port)) {
+                muet.setSoTimeout(2_000);
+                assertEquals(-1, muet.getInputStream().read());
+            }
+        }
+    }
+
+    @Test
+    void plusieursClientsSontServisEnParallele() throws Exception {
+        try (ServeurSocket serveur = creerServeurTest(0)) {
+            int port = demarrerEnFond(serveur);
+            int nombre = 10;
+            CountDownLatch fini = new CountDownLatch(nombre);
+            List<Throwable> erreurs = Collections.synchronizedList(new ArrayList<>());
+
+            for (int i = 0; i < nombre; i++) {
+                new Thread(() -> {
+                    try (Socket client = connecter(port)) {
+                        client.setSoTimeout(2_000);
+                        assertEquals(Message.PayloadCase.REPONSE_CLE, envoyer(client, requeteDemande).getPayloadCase());
+                    } catch (Exception | AssertionError e) {
+                        erreurs.add(e);
+                    } finally {
+                        fini.countDown();
+                    }
+                }).start();
+            }
+
+            assertTrue(fini.await(5, TimeUnit.SECONDS), "Les 10 clients auraient dû être servis à temps");
+            assertTrue(erreurs.isEmpty(), "Erreurs : " + erreurs);
+        }
+    }
+
+    @Test
+    void closeArreteLesClientsMemeSiLaFermetureDeLEcouteEchoue() throws Exception {
+        ServeurSocket serveur = new ServeurSocket(0) {
+            @Override
+            protected ServerSocket creerEcoute(int port) throws IOException {
+                return new ServerSocket(port) {
+                    @Override
+                    public void close() throws IOException {
+                        super.close();
+                        throw new IOException("fermeture de l'écoute en échec");
+                    }
+                };
+            }
+
+            @Override
+            protected Message traiterMessage(Message requete) {
+                return null;
+            }
+        };
+        int port = demarrerEnFond(serveur);
+
+        try (Socket muet = connecter(port)) {
+            muet.setSoTimeout(2_000);
+            assertThrows(IOException.class, serveur::close);
+
+            // Le fil du client muet doit être interrompu tout de suite, sans attendre les 10 s du
+            // délai de lecture : le serveur ferme la connexion.
+            int lu;
+            try {
+                lu = muet.getInputStream().read();
+            } catch (SocketException connexionReinitialisee) {
+                lu = -1;
+            }
+            assertEquals(-1, lu);
+        }
+    }
+
+    private static int demarrerEnFond(ServeurSocket serveur) throws Exception {
+        int port = serveur.ouvrir();
+        Thread boucle = new Thread(serveur::demarrer, "serveur de test");
+        boucle.setDaemon(true);
+        boucle.start();
+        return port;
     }
 
     private Socket connecter(int port) throws Exception {
