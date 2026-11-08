@@ -24,8 +24,10 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
 /**
- * Écran de l'administrateur : lance un référendum (question, deux réponses, durée, scrutateurs).
- * L'urne ne gardant pas de session, le mot de passe est redemandé à chaque lancement ; il n'est
+ * Écran de l'administrateur : lance un référendum (question, deux réponses,
+ * durée, scrutateurs).
+ * L'urne ne gardant pas de session, le mot de passe est redemandé à chaque
+ * lancement ; il n'est
  * jamais conservé ni journalisé.
  */
 public class AdminController {
@@ -37,8 +39,8 @@ public class AdminController {
     private final ClientSocket client = ClientSocket.parDefaut();
 
     private final TextField champQuestion = new TextField();
-    private final TextField champReponse1 = new TextField("Oui");
-    private final TextField champReponse2 = new TextField("Non");
+    private final TextField champReponse1 = new TextField("Non");
+    private final TextField champReponse2 = new TextField("Oui");
     private final TextField champDuree = new TextField("60");
     private final TextField champScrutateurs = new TextField("scrutateur");
     private final PasswordField champMotDePasse = new PasswordField();
