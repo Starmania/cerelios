@@ -1,5 +1,8 @@
 package fr.cerelios.gui.electeur;
 
+import java.util.HashSet;
+import java.util.Set;
+
 import fr.cerelios.gui.ReferendumAffiche;
 import fr.cerelios.gui.Vues;
 import fr.cerelios.gui.commun.ChoixReferendumController;
@@ -19,27 +22,29 @@ public class ElecteurApp extends EspaceApp {
         return RoleCompte.ROLE_ELECTEUR;
     }
 
+    private final Set<String> dejaVotes = new HashSet<>();
+
     @Override
     protected void afficherEspace() {
+        final String id = identifiant();
+        final String mdp = motDePasse();
         ChoixReferendumController choix = new ChoixReferendumController(
-                identifiant(), this::deconnecter, this::afficherVote);
+                id, this::deconnecter, this::afficherVote,
+                () -> UrneClient.lister(id, mdp).stream()
+                        .filter(r -> !dejaVotes.contains(id + "/" + r.id()))
+                        .toList());
         changerVue(Vues.avecEntete(choix.getVue()));
     }
 
     private void afficherVote(ReferendumAffiche referendum) {
         VoteController vote = new VoteController(
                 referendum,
-                this::afficherEspace,   // Retour
-                this::voter);           // Voter -> reçu
+                this::afficherEspace,
+                choix -> voter(referendum, choix));
         changerVue(Vues.avecEntete(vote.getVue()));
     }
 
-    /**
-     * Chiffre le vote hors du fil JavaFX : le chiffrement, et la génération de la clé au premier
-     * vote, figeraient l'écran. La page de vote est remplacée tout de suite, pour qu'on ne puisse
-     * pas voter deux fois en cliquant de nouveau.
-     */
-    private void voter(int choix) {
+    private void voter(ReferendumAffiche referendum, int choix) {
         changerVue(Vues.avecEntete(new Label("Chiffrement de votre bulletin…")));
         Task<String> tache = new Task<>() {
             @Override
@@ -47,7 +52,10 @@ public class ElecteurApp extends EspaceApp {
                 return UrneDemo.voter(choix);
             }
         };
-        tache.setOnSucceeded(e -> afficherRecu(tache.getValue()));
+        tache.setOnSucceeded(e -> {
+            dejaVotes.add(identifiant() + "/" + referendum.id());
+            afficherRecu(tache.getValue());
+        });
         tache.setOnFailed(e -> afficherEchec());
         Thread fil = new Thread(tache, "vote");
         fil.setDaemon(true);

@@ -17,7 +17,6 @@ import javafx.scene.Node;
 import javafx.scene.Parent;
 import javafx.scene.control.Button;
 import javafx.scene.control.Label;
-import javafx.scene.control.PasswordField;
 import javafx.scene.control.TextField;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Region;
@@ -43,12 +42,14 @@ public class AdminController {
     private final TextField champReponse2 = new TextField("Oui");
     private final TextField champDuree = new TextField("60");
     private final TextField champScrutateurs = new TextField("scrutateur");
-    private final PasswordField champMotDePasse = new PasswordField();
     private final Label retour = new Label();
     private final Button boutonLancer = new Button("Lancer le référendum");
 
-    public AdminController(String identifiant, Runnable surDeconnexion) {
+    private final String motDePasse;
+
+    public AdminController(String identifiant, String motDePasse, Runnable surDeconnexion) {
         this.identifiant = identifiant;
+        this.motDePasse = motDePasse;
         this.surDeconnexion = surDeconnexion;
     }
 
@@ -60,8 +61,6 @@ public class AdminController {
 
         champQuestion.setPromptText("Ex. : Êtes-vous favorable à … ?");
         champScrutateurs.setPromptText("Identifiants séparés par des virgules");
-        champMotDePasse.setPromptText("Votre mot de passe");
-        champMotDePasse.setOnAction(e -> lancer());
 
         HBox reponses = new HBox(10, champReponse1, champReponse2);
         HBox.setHgrow(champReponse1, javafx.scene.layout.Priority.ALWAYS);
@@ -88,7 +87,6 @@ public class AdminController {
                 champ("Réponses (codées 0 et 1)", reponses),
                 champ("Durée (minutes)", champDuree),
                 champ("Scrutateurs désignés", champScrutateurs),
-                champ("Confirmer avec votre mot de passe", champMotDePasse),
                 retour,
                 boutons);
         carte.getStyleClass().add("carte");
@@ -110,15 +108,14 @@ public class AdminController {
         String question = champQuestion.getText().trim();
         String reponse1 = champReponse1.getText().trim();
         String reponse2 = champReponse2.getText().trim();
-        String motDePasse = champMotDePasse.getText();
         List<String> scrutateurs = Arrays.stream(champScrutateurs.getText().split(","))
                 .map(String::trim)
                 .filter(s -> !s.isEmpty())
                 .distinct()
                 .toList();
 
-        if (question.isEmpty() || reponse1.isEmpty() || reponse2.isEmpty() || motDePasse.isEmpty()) {
-            afficherErreur("Veuillez remplir la question, les deux réponses et le mot de passe.");
+        if (question.isEmpty() || reponse1.isEmpty() || reponse2.isEmpty()) {
+            afficherErreur("Veuillez remplir la question et les deux réponses.");
             return;
         }
         if (scrutateurs.isEmpty()) {
@@ -148,7 +145,6 @@ public class AdminController {
         Message requete = Message.newBuilder().setDemandeLancement(demande).build();
 
         boutonLancer.setDisable(true);
-        champMotDePasse.clear();
 
         Thread fil = new Thread(() -> {
             String erreur = null;
@@ -176,6 +172,8 @@ public class AdminController {
                             + ", id=" + reponseFinale.getIdReferendum());
                     afficherSucces("Référendum lancé.\nIdentifiant : " + reponseFinale.getIdReferendum()
                             + "\nEmpreinte de la clé : " + reponseFinale.getEmpreinteCle());
+                    champQuestion.clear();
+                    champDuree.setText("60");
                 } else if (reponseFinale != null) {
                     JOURNAL.warning("Lancement refusé : administrateur=" + identifiant
                             + ", motif=" + reponseFinale.getErreur());
@@ -201,4 +199,5 @@ public class AdminController {
         retour.setText(message);
         retour.setVisible(true);
     }
+
 }

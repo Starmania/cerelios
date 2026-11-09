@@ -13,7 +13,10 @@ import javafx.scene.layout.HBox;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
-/** Page de vote : la question, deux réponses (Non = 0, Oui = 1) et un bouton Voter. */
+/**
+ * Page de vote : la question, deux réponses (Non = 0, Oui = 1) et un bouton
+ * Voter.
+ */
 public class VoteController {
 
     private final ReferendumAffiche referendum;
@@ -36,8 +39,8 @@ public class VoteController {
         consigne.getStyleClass().add("libelle-champ");
 
         ToggleGroup groupe = new ToggleGroup();
-        RadioButton oui = choix("Oui", 1, groupe);
-        RadioButton non = choix("Non", 0, groupe);
+        RadioButton reponse0 = choix(referendum.reponses().get(0), 0, groupe);
+        RadioButton reponse1 = choix(referendum.reponses().get(1), 1, groupe);
 
         Button voter = new Button("Voter");
         voter.getStyleClass().add("bouton-principal");
@@ -56,7 +59,7 @@ public class VoteController {
         HBox boutons = new HBox(10, retour, voter);
         boutons.setAlignment(Pos.CENTER_RIGHT);
 
-        VBox carte = new VBox(14, new VBox(6, surtitre, question), consigne, oui, non, boutons);
+        VBox carte = new VBox(14, new VBox(6, surtitre, question), consigne, reponse0, reponse1, boutons);
         carte.getStyleClass().add("carte");
         carte.setPrefWidth(460);
         carte.setMaxWidth(Region.USE_PREF_SIZE);

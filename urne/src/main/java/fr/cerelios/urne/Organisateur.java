@@ -15,7 +15,8 @@ import java.util.Set;
 import org.jetbrains.annotations.TestOnly;
 
 /**
- * Lance les référendums à partir des parts de clé publiées par les scrutateurs. Une part ne sert
+ * Lance les référendums à partir des parts de clé publiées par les scrutateurs.
+ * Une part ne sert
  * qu'à un référendum : chacun a ainsi sa propre clé.
  */
 public class Organisateur {
@@ -24,7 +25,8 @@ public class Organisateur {
     private final Referundum.Scrutateurs scrutateurs;
     private final Clock horloge;
 
-    // Part publique de chaque scrutateur, en attente du prochain référendum qui le désigne.
+    // Part publique de chaque scrutateur, en attente du prochain référendum qui le
+    // désigne.
     private final Map<String, BigInteger> parts = new HashMap<>();
     private final Map<String, Referundum> referendums = new HashMap<>();
 
@@ -40,7 +42,8 @@ public class Organisateur {
     }
 
     /**
-     * Enregistre la part publique de {@code scrutateur}, qui remplace celle qu'il avait déjà publiée.
+     * Enregistre la part publique de {@code scrutateur}, qui remplace celle qu'il
+     * avait déjà publiée.
      *
      * @throws IllegalArgumentException si {@code part} n'est pas une clé valide
      */
@@ -50,11 +53,15 @@ public class Organisateur {
     }
 
     /**
-     * Lance un référendum ouvert jusqu'à {@code dateFin}, dont la clé est formée des parts de {@code
-     * designes}. Un lancement refusé ne consomme aucune part : la saisie peut être corrigée.
+     * Lance un référendum ouvert jusqu'à {@code dateFin}, dont la clé est formée
+     * des parts de {@code
+     * designes}. Un lancement refusé ne consomme aucune part : la saisie peut être
+     * corrigée.
      *
-     * @throws IllegalArgumentException s'il n'y a aucun scrutateur, si l'un d'eux n'a pas publié sa
-     *     part, si les parts ne forment pas une clé valide ou si {@code dateFin} est déjà passée
+     * @throws IllegalArgumentException s'il n'y a aucun scrutateur, si l'un d'eux
+     *                                  n'a pas publié sa
+     *                                  part, si les parts ne forment pas une clé
+     *                                  valide ou si {@code dateFin} est déjà passée
      */
     public synchronized Referundum lancer(Question question, Instant dateFin, Set<String> designes) {
         if (designes.isEmpty()) {
@@ -75,5 +82,15 @@ public class Organisateur {
     /** Référendum lancé sous l'identifiant {@code id}, s'il existe. */
     public synchronized Optional<Referundum> referundum(String id) {
         return Optional.ofNullable(referendums.get(id));
+    }
+
+    /** Référendums encore ouverts. */
+    public List<Referundum> ouverts() {
+        List<Referundum> tous;
+        synchronized (this) {
+            tous = List.copyOf(referendums.values());
+        }
+
+        return tous.stream().filter(r -> !r.verifFini()).toList();
     }
 }

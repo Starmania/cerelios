@@ -19,7 +19,10 @@ import javafx.scene.control.ScrollPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.VBox;
 
-/** Espace du scrutateur : génération de sa part de clé, puis déchiffrement du résultat. */
+/**
+ * Espace du scrutateur pour un référendum : sa part de clé, publiée depuis l'accueil, puis le
+ * déchiffrement du résultat.
+ */
 public class EspaceScrutateurController {
 
     private final String identifiant;
@@ -39,9 +42,15 @@ public class EspaceScrutateurController {
     // Reste dans ce programme : seule la part publique part vers l'urne.
     private PaireDeCles cles;
 
-    public EspaceScrutateurController(String identifiant, ReferendumAffiche referendum, Runnable surRetour) {
+    /**
+     * {@code part} est la paire publiée depuis l'accueil et utilisée pour ce référendum ; nulle si
+     * elle ne l'a pas été depuis cet écran, et le scrutateur peut alors en générer une.
+     */
+    public EspaceScrutateurController(String identifiant, ReferendumAffiche referendum, PaireDeCles part,
+            Runnable surRetour) {
         this.identifiant = identifiant;
         this.referendum = referendum;
+        this.cles = part;
         this.surRetour = surRetour;
         this.scrutin = new ScrutinDemo(referendum.titre());
     }
@@ -69,6 +78,12 @@ public class EspaceScrutateurController {
                 cleReferendum,
                 dechiffrer, agregat, partiels, resultat, boutons);
         racine.setPadding(new Insets(20));
+        if (cles != null) {
+            // Déjà publiée depuis l'accueil : pas de seconde génération.
+            generer.setVisible(false);
+            generer.setManaged(false);
+            afficherPart();
+        }
         ScrollPane defilement = new ScrollPane(racine);
         defilement.setFitToWidth(true);
         return defilement;
@@ -77,6 +92,10 @@ public class EspaceScrutateurController {
     private void genererPart() {
         cles = Elgamal.keyGen(ScrutinDemo.GROUPE);
         generer.setDisable(true);
+        afficherPart();
+    }
+
+    private void afficherPart() {
         partPublique.setText("Votre part publique : h = " + ScrutinDemo.abreger(cles.publique())
                 + "\nVotre part secrète ne quitte pas cet ordinateur.");
 

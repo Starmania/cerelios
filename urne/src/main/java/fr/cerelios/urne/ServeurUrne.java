@@ -1,16 +1,20 @@
 package fr.cerelios.urne;
 
+import com.google.protobuf.ByteString;
 import fr.cerelios.crypto.Elgamal.Chiffre;
 import fr.cerelios.protocole.ServeurSocket;
 import fr.cerelios.protocole.messages.DemandeConnexion;
 import fr.cerelios.protocole.messages.DemandeDepot;
 import fr.cerelios.protocole.messages.DemandeLancement;
+import fr.cerelios.protocole.messages.DemandeListeReferendums;
 import fr.cerelios.protocole.messages.DemandePublicationCle;
 import fr.cerelios.protocole.messages.DemandeResultat;
 import fr.cerelios.protocole.messages.Message;
+import fr.cerelios.protocole.messages.ReferendumOuvert;
 import fr.cerelios.protocole.messages.ReponseConnexion;
 import fr.cerelios.protocole.messages.ReponseDepot;
 import fr.cerelios.protocole.messages.ReponseLancement;
+import fr.cerelios.protocole.messages.ReponseListeReferendums;
 import fr.cerelios.protocole.messages.ReponsePublicationCle;
 import fr.cerelios.protocole.messages.ReponseResultat;
 import fr.cerelios.protocole.messages.RoleCompte;
@@ -18,14 +22,19 @@ import fr.cerelios.urne.Referundum.Question;
 import fr.cerelios.urne.Referundum.Resultat;
 import java.math.BigInteger;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
-/** Serveur de l'urne : répond aux demandes de connexion, de publication de clé, de lancement et de dépôt. */
+/**
+ * Serveur de l'urne : connexion, publication de clé, lancement, liste des
+ * référendums et dépôt.
+ */
 public class ServeurUrne extends ServeurSocket {
 
-    // Même refus pour un mauvais mot de passe et un mauvais rôle : il ne dit rien du compte à un attaquant.
+    // Même refus pour un mauvais mot de passe et un mauvais rôle : il ne dit rien
+    // du compte à un attaquant.
     private static final String COMPTE_NON_AUTORISE = "Compte non autorisé";
     private static final String REFERENDUM_INCONNU = "Référendum inconnu";
     private static final String AUCUNE_MAJORITE =
@@ -46,8 +55,10 @@ public class ServeurUrne extends ServeurSocket {
         switch (requete.getPayloadCase()) {
             case DEMANDE_CONNEXION -> reponse.setReponseConnexion(connecter(requete.getDemandeConnexion()));
             case DEMANDE_PUBLICATION_CLE ->
-                    reponse.setReponsePublicationCle(publierCle(requete.getDemandePublicationCle()));
+                reponse.setReponsePublicationCle(publierCle(requete.getDemandePublicationCle()));
             case DEMANDE_LANCEMENT -> reponse.setReponseLancement(lancer(requete.getDemandeLancement()));
+            case DEMANDE_LISTE_REFERENDUMS ->
+                reponse.setReponseListeReferendums(lister(requete.getDemandeListeReferendums()));
             case DEMANDE_DEPOT -> reponse.setReponseDepot(deposer(requete.getDemandeDepot()));
             case DEMANDE_RESULTAT -> reponse.setReponseResultat(consulter(requete.getDemandeResultat()));
             default -> {
@@ -97,6 +108,22 @@ public class ServeurUrne extends ServeurSocket {
         } catch (IllegalArgumentException e) {
             return reponse.setErreur(e.getMessage()).build();
         }
+    }
+
+    private ReponseListeReferendums lister(DemandeListeReferendums demande) {
+        ReponseListeReferendums.Builder reponse = ReponseListeReferendums.newBuilder();
+        if (!aUnDesRoles(demande.getIdentifiant(), demande.getMotDePasse(),
+                Role.ELECTEUR, Role.SCRUTATEUR)) {
+            return reponse.setErreur(COMPTE_NON_AUTORISE).build();
+        }
+        for (Referundum r : organisateur.ouverts()) {
+            reponse.addReferendums(ReferendumOuvert.newBuilder()
+                    .setId(r.id())
+                    .setQuestion(r.question().intitule())
+                    .addAllReponses(r.question().reponses())
+                    .setCle(ByteString.copyFrom(r.cle().toByteArray())));
+        }
+        return reponse.build();
     }
 
     private ReponseDepot deposer(DemandeDepot demande) {
@@ -153,4 +180,11 @@ public class ServeurUrne extends ServeurSocket {
                 .filter(roles -> roles.contains(role))
                 .isPresent();
     }
+
+    private boolean aUnDesRoles(String identifiant, String motDePasse, Role... roles) {
+        return authentification.authentifier(identifiant, motDePasse)
+                .filter(possedes -> Arrays.stream(roles).anyMatch(possedes::contains))
+                .isPresent();
+    }
+
 }

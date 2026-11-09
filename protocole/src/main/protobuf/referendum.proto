@@ -55,3 +55,23 @@ message ReponseDepot {
   string erreur = 2;
   string recu = 3;
 }
+
+// Liste des référendums ouverts, avec la clé publique pour chiffrer.
+message DemandeListeReferendums {
+  string identifiant = 1;
+  string mot_de_passe = 2;
+}
+
+message ReferendumOuvert {
+  string id = 1;
+  string question = 2;
+  // Deux réponses, codées 0 et 1 selon leur place.
+  repeated string reponses = 3;
+  bytes cle = 4;
+}
+
+// erreur n'est renseignée que si la demande est refusée.
+message ReponseListeReferendums {
+  repeated ReferendumOuvert referendums = 1;
+  string erreur = 2;
+}
