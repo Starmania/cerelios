@@ -23,7 +23,6 @@ import java.util.Arrays;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
-import java.util.logging.Logger;
 
 /**
  * Serveur de l'urne : connexion, publication de clé, lancement, liste des
@@ -31,11 +30,10 @@ import java.util.logging.Logger;
  */
 public class ServeurUrne extends ServeurSocket {
 
-    private static final Logger JOURNAL = Logger.getLogger(ServeurUrne.class.getName());
-
     // Même refus pour un mauvais mot de passe et un mauvais rôle : il ne dit rien
     // du compte à un attaquant.
     private static final String COMPTE_NON_AUTORISE = "Compte non autorisé";
+    private static final String REFERENDUM_INCONNU = "Référendum inconnu";
 
     private final Authentification authentification;
     private final Organisateur organisateur;
@@ -122,7 +120,6 @@ public class ServeurUrne extends ServeurSocket {
         return reponse.build();
     }
 
-    // DÉPÔT : noms de champs supposés, à aligner sur ton .proto
     private ReponseDepot deposer(DemandeDepot demande) {
         ReponseDepot.Builder reponse = ReponseDepot.newBuilder();
         if (!aLeRole(demande.getIdentifiant(), demande.getMotDePasse(), Role.ELECTEUR)) {
@@ -130,20 +127,16 @@ public class ServeurUrne extends ServeurSocket {
         }
         Optional<Referundum> referundum = organisateur.referundum(demande.getIdReferendum());
         if (referundum.isEmpty()) {
-            return reponse.setErreur("Référendum inconnu").build();
+            return reponse.setErreur(REFERENDUM_INCONNU).build();
         }
+        Chiffre bulletin = new Chiffre(
+                new BigInteger(1, demande.getU().toByteArray()),
+                new BigInteger(1, demande.getV().toByteArray()));
         try {
-            Chiffre bulletin = new Chiffre(
-                    new BigInteger(1, demande.getU().toByteArray()),
-                    new BigInteger(1, demande.getV().toByteArray()));
             String recu = referundum.get().deposer(demande.getIdentifiant(), bulletin);
-            // Qui a voté et où, jamais pour quoi (le serveur ne le voit d'ailleurs pas).
-            JOURNAL.info("Bulletin déposé : électeur=" + demande.getIdentifiant().replaceAll("\\p{Cntrl}", "?")
-                    + ", référendum=" + demande.getIdReferendum().replaceAll("\\p{Cntrl}", "?"));
             return reponse.setAccepte(true).setRecu(recu).build();
-        } catch (DejaEmargeException e) {
-            return reponse.setErreur("Vous avez déjà voté").build();
         } catch (IllegalStateException | IllegalArgumentException e) {
+            // Clos, déjà émargé ou bulletin invalide : l'électeur apprend pourquoi.
             return reponse.setErreur(e.getMessage()).build();
         }
     }

@@ -44,31 +44,6 @@ class ReferundumTest {
     Instant debut = Instant.parse("2026-10-09T10:15:30.00Z");
     Instant fin = debut.plusSeconds(5);
 
-    class HorlogeControle extends Clock {
-
-        Instant instant;
-
-        public HorlogeControle(Instant mtn) {
-            instant = mtn;
-        }
-
-        public void regleHorloge(Instant mtn) {
-            instant = mtn;
-        }
-
-        public Instant instant() {
-            return this.instant;
-        }
-
-        public ZoneId getZone() {
-            return ZoneOffset.UTC;
-        }
-
-        public Clock withZone(ZoneId zone) {
-            return this;
-        }
-    }
-
     HorlogeControle horloge = new HorlogeControle(debut);
 
     // Horloge réelle que l'on peut avancer ou reculer, comme celle d'un PC réajusté.
@@ -499,4 +474,20 @@ class ReferundumTest {
         horloge.regleHorloge(fin.plusSeconds(1));
         assertEquals(1, r.bulletins().size());
     }
+
+    // Critère d'acceptation 1 d'US-10.
+    @Test
+    void unBulletinTardifNEstNiEnregistreNiCompte() throws DechiffrementImpossibleException {
+        Chiffre aTemps = vote(1);
+        r.deposer("alice", aTemps);
+        horloge.regleHorloge(fin.plusNanos(1));
+
+        IllegalStateException refus = assertThrows(IllegalStateException.class, () -> r.deposer("bob", vote(1)));
+
+        assertEquals("Référendum clos : bulletin refusé", refus.getMessage());
+        assertEquals(List.of(aTemps), r.bulletins());
+        assertEquals(aTemps, r.agregat().orElseThrow());
+        assertEquals(1, depouiller(r.agregat().orElseThrow(), 2));
+    }
+
 }
