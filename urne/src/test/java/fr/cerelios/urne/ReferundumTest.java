@@ -490,4 +490,49 @@ class ReferundumTest {
         assertEquals(1, depouiller(r.agregat().orElseThrow(), 2));
     }
 
+    private void cloreEtPublier(int... votes) throws DechiffrementImpossibleException {
+        for (int i = 0; i < votes.length; i++) {
+            r.deposer("electeur" + i, vote(votes[i]));
+        }
+        horloge.regleHorloge(fin.plusNanos(1));
+        Chiffre agregat = r.agregat().orElseThrow();
+        r.publierResultat(List.of(Elgamal.dechiffrementPartiel(GROUPE, agregat, CLES.secrete())));
+    }
+
+    // Critère d'acceptation 1 d'US-19.
+    @Test
+    void uneReponseMajoritaireEstDesignee() throws DechiffrementImpossibleException {
+        cloreEtPublier(1, 0, 1);
+
+        assertEquals(new Referundum.Resultat(3, 1, 2), r.resultat().orElseThrow());
+        assertEquals(Optional.of(1), r.resultat().orElseThrow().majorite());
+        assertEquals(Optional.of(0), new Referundum.Resultat(3, 2, 1).majorite());
+    }
+
+    // Critère d'acceptation 2 d'US-19.
+    @Test
+    void uneEgaliteNeDesigneAucuneReponse() throws DechiffrementImpossibleException {
+        cloreEtPublier(1, 0);
+
+        assertEquals(new Referundum.Resultat(2, 1, 1), r.resultat().orElseThrow());
+        assertTrue(r.resultat().orElseThrow().majorite().isEmpty());
+    }
+
+    @Test
+    void sansBulletinLeResultatEstConnuALaCloture() {
+        assertTrue(r.resultat().isEmpty());
+        horloge.regleHorloge(fin.plusNanos(1));
+
+        assertEquals(new Referundum.Resultat(0, 0, 0), r.resultat().orElseThrow());
+        assertTrue(r.resultat().orElseThrow().majorite().isEmpty());
+    }
+
+    @Test
+    void leResultatNeSePublieQuApresLaClotureEtUneSeuleFois() throws DechiffrementImpossibleException {
+        assertThrows(IllegalStateException.class, () -> r.publierResultat(List.of()));
+        cloreEtPublier(1);
+
+        assertThrows(IllegalStateException.class, () -> r.publierResultat(List.of()));
+    }
+
 }
