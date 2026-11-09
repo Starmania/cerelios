@@ -6,13 +6,16 @@ import fr.cerelios.protocole.messages.DemandeConnexion;
 import fr.cerelios.protocole.messages.DemandeDepot;
 import fr.cerelios.protocole.messages.DemandeLancement;
 import fr.cerelios.protocole.messages.DemandePublicationCle;
+import fr.cerelios.protocole.messages.DemandeResultat;
 import fr.cerelios.protocole.messages.Message;
 import fr.cerelios.protocole.messages.ReponseConnexion;
 import fr.cerelios.protocole.messages.ReponseDepot;
 import fr.cerelios.protocole.messages.ReponseLancement;
 import fr.cerelios.protocole.messages.ReponsePublicationCle;
+import fr.cerelios.protocole.messages.ReponseResultat;
 import fr.cerelios.protocole.messages.RoleCompte;
 import fr.cerelios.urne.Referundum.Question;
+import fr.cerelios.urne.Referundum.Resultat;
 import java.math.BigInteger;
 import java.time.Instant;
 import java.util.Objects;
@@ -25,6 +28,8 @@ public class ServeurUrne extends ServeurSocket {
     // Même refus pour un mauvais mot de passe et un mauvais rôle : il ne dit rien du compte à un attaquant.
     private static final String COMPTE_NON_AUTORISE = "Compte non autorisé";
     private static final String REFERENDUM_INCONNU = "Référendum inconnu";
+    private static final String AUCUNE_MAJORITE =
+            "Aucune réponse n'a la majorité absolue : un nouveau référendum doit être lancé.";
 
     private final Authentification authentification;
     private final Organisateur organisateur;
@@ -44,6 +49,7 @@ public class ServeurUrne extends ServeurSocket {
                     reponse.setReponsePublicationCle(publierCle(requete.getDemandePublicationCle()));
             case DEMANDE_LANCEMENT -> reponse.setReponseLancement(lancer(requete.getDemandeLancement()));
             case DEMANDE_DEPOT -> reponse.setReponseDepot(deposer(requete.getDemandeDepot()));
+            case DEMANDE_RESULTAT -> reponse.setReponseResultat(consulter(requete.getDemandeResultat()));
             default -> {
                 return null;
             }
@@ -112,6 +118,34 @@ public class ServeurUrne extends ServeurSocket {
             // Clos, déjà émargé ou bulletin invalide : l'électeur apprend pourquoi.
             return reponse.setErreur(e.getMessage()).build();
         }
+    }
+
+    private ReponseResultat consulter(DemandeResultat demande) {
+        ReponseResultat.Builder reponse = ReponseResultat.newBuilder();
+        if (!aLeRole(demande.getIdentifiant(), demande.getMotDePasse(), Role.ELECTEUR)) {
+            return reponse.setErreur(COMPTE_NON_AUTORISE).build();
+        }
+        Optional<Referundum> referundum = organisateur.referundum(demande.getIdReferendum());
+        if (referundum.isEmpty()) {
+            return reponse.setErreur(REFERENDUM_INCONNU).build();
+        }
+        Optional<Resultat> publie = referundum.get().resultat();
+        if (publie.isEmpty()) {
+            return reponse.setErreur("Le résultat n'est pas encore publié").build();
+        }
+        Resultat resultat = publie.get();
+        Question question = referundum.get().question();
+        reponse.setDisponible(true)
+            .setQuestion(question.intitule())
+            .addAllReponses(question.reponses())
+            .addVoix(resultat.voixReponse0())
+            .addVoix(resultat.voixReponse1())
+            .setNombreBulletins(resultat.nombreBulletins());
+        resultat.majorite().ifPresentOrElse(
+            place -> reponse.setReponseMajoritaire(question.reponses().get(place))
+                .setMessage("« " + question.reponses().get(place) + " » obtient la majorité absolue."),
+            () -> reponse.setMessage(AUCUNE_MAJORITE));
+        return reponse.build();
     }
 
     private boolean aLeRole(String identifiant, String motDePasse, Role role) {
