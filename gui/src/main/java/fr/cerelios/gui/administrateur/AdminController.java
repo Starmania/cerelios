@@ -63,8 +63,6 @@ public class AdminController {
 
         champQuestion.setPromptText("Ex. : Êtes-vous favorable à … ?");
         champScrutateurs.setPromptText("Identifiants séparés par des virgules");
-        champMotDePasse.setPromptText("Votre mot de passe");
-        champMotDePasse.setOnAction(e -> lancer());
 
         HBox reponses = new HBox(10, champReponse1, champReponse2);
         HBox.setHgrow(champReponse1, javafx.scene.layout.Priority.ALWAYS);
@@ -91,7 +89,6 @@ public class AdminController {
                 champ("Réponses (codées 0 et 1)", reponses),
                 champ("Durée (minutes)", champDuree),
                 champ("Scrutateurs désignés", champScrutateurs),
-                champ("Confirmer avec votre mot de passe", champMotDePasse),
                 retour,
                 boutons);
         carte.getStyleClass().add("carte");
