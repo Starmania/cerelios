@@ -9,6 +9,11 @@ import javafx.scene.Parent;
 import javafx.scene.Scene;
 import javafx.stage.Stage;
 
+/**
+ * Application d'un rôle : chaque rôle se lance à part, dans sa propre fenêtre.
+ * Après la connexion, seul un compte qui a le rôle de l'application entre dans
+ * son espace.
+ */
 public abstract class EspaceApp extends Application {
 
     private static final Logger JOURNAL = Logger.getLogger(EspaceApp.class.getName());
@@ -58,7 +63,7 @@ public abstract class EspaceApp extends Application {
 
     private void connecter(String identifiant, String motDePasse) {
         this.identifiant = identifiant;
-        this.motDePasse = motDePasse; 
+        this.motDePasse = motDePasse;
         JOURNAL.info("Connexion réussie : identifiant=" + identifiant + ", espace=" + libelle(role()));
         afficherEspace();
     }
@@ -73,6 +78,7 @@ public abstract class EspaceApp extends Application {
         }
     }
 
+    /** Nom du rôle, tel qu'affiché dans le titre de la fenêtre et les messages. */
     public static String libelle(RoleCompte role) {
         return switch (role) {
             case ROLE_ELECTEUR -> "Électeur";
