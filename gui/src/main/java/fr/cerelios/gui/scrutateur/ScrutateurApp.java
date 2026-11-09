@@ -22,6 +22,11 @@ import javafx.scene.control.Label;
 import javafx.scene.layout.VBox;
 
 import java.io.IOException;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -35,9 +40,18 @@ public class ScrutateurApp extends EspaceApp {
 
     private final ClientSocket client = ClientSocket.parDefaut();
 
-    // Paire générée à l'accueil : le secret reste ici, seule la part publique part
-    // à l'urne.
-    private PaireDeCles paire;
+    private static final String INVITE = "Publiez votre part avant que l'administrateur lance un référendum.";
+
+    // Part publiée mais pas encore utilisée par un lancement. Le secret reste ici, seule la part
+    // publique part à l'urne.
+    private PaireDeCles partEnAttente;
+    // Part utilisée par chaque référendum, pour son déchiffrement.
+    private final Map<String, PaireDeCles> partsParReferendum = new HashMap<>();
+    // Référendums déjà vus dans la liste : seul un nouveau peut avoir utilisé la part en attente.
+    private final Set<String> referendumsVus = new HashSet<>();
+    // Survit aux changements d'écran, pour que l'accueil dise toujours où en est la part.
+    private String etatPart = INVITE;
+    private Label statut;
 
     @Override
     protected RoleCompte role() {
@@ -50,7 +64,7 @@ public class ScrutateurApp extends EspaceApp {
         final String mdp = motDePasse();
         ChoixReferendumController choix = new ChoixReferendumController(
                 id, this::deconnecter, this::afficherScrutateur,
-                () -> UrneClient.lister(id, mdp));
+                () -> noterNouveaux(UrneClient.lister(id, mdp)));
 
         VBox page = new VBox(16, panneauPart(id, mdp), choix.getVue());
         page.setAlignment(Pos.CENTER);
@@ -60,7 +74,11 @@ public class ScrutateurApp extends EspaceApp {
     private Parent panneauPart(String id, String mdp) {
         Label titre = new Label("Ma part de clé");
         titre.getStyleClass().add("titre-page");
-        Label statut = new Label("Publiez votre part avant que l'administrateur lance un référendum.");
+        Label statut;
+        synchronized (this) {
+            statut = new Label(etatPart);
+            this.statut = statut;
+        }
         statut.getStyleClass().add("sous-titre");
         statut.setWrapText(true);
 
@@ -81,7 +99,7 @@ public class ScrutateurApp extends EspaceApp {
                     Message rep = client.envoyer(Message.newBuilder().setDemandePublicationCle(demande).build());
                     ReponsePublicationCle r = rep.getReponsePublicationCle();
                     ok = rep.hasReponsePublicationCle() && r.getAcceptee();
-                    message = ok ? "Part publiée, en attente du lancement." : "Refusé : " + r.getErreur();
+                    message = ok ? null : "Refusé : " + r.getErreur();
                 } catch (IOException ex) {
                     JOURNAL.log(Level.WARNING, "Publication de la part impossible", ex);
                     message = "Urne injoignable.";
@@ -90,10 +108,11 @@ public class ScrutateurApp extends EspaceApp {
                 final boolean publiee = ok;
                 Platform.runLater(() -> {
                     if (publiee) {
-                        paire = nouvelle;
+                        publiee(nouvelle);
                         JOURNAL.info("Part publiée : scrutateur=" + id);
+                    } else {
+                        statut.setText(texte);
                     }
-                    statut.setText(texte);
                     publier.setDisable(false);
                 });
             });
@@ -109,9 +128,54 @@ public class ScrutateurApp extends EspaceApp {
         return carte;
     }
 
+    private synchronized void publiee(PaireDeCles paire) {
+        partEnAttente = paire;
+        changerEtat("Part publiée, en attente du lancement.");
+    }
+
+    /**
+     * L'urne consomme la part au lancement : le premier référendum apparu dans la liste après la
+     * publication est celui qu'elle a servi à lancer.
+     */
+    private synchronized List<ReferendumAffiche> noterNouveaux(List<ReferendumAffiche> ouverts) {
+        for (ReferendumAffiche r : ouverts) {
+            if (referendumsVus.add(r.id()) && partEnAttente != null) {
+                partsParReferendum.put(r.id(), partEnAttente);
+                partEnAttente = null;
+                changerEtat("Part utilisée pour « " + r.question()
+                        + " ». Publiez-en une nouvelle pour le prochain référendum.");
+            }
+        }
+        return ouverts;
+    }
+
+    private synchronized void changerEtat(String texte) {
+        etatPart = texte;
+        Label affiche = statut;
+        if (affiche != null) {
+            Platform.runLater(() -> affiche.setText(texte));
+        }
+    }
+
+    @Override
+    protected void deconnecter() {
+        synchronized (this) {
+            partEnAttente = null;
+            partsParReferendum.clear();
+            referendumsVus.clear();
+            etatPart = INVITE;
+            statut = null;
+        }
+        super.deconnecter();
+    }
+
     private void afficherScrutateur(ReferendumAffiche referendum) {
+        PaireDeCles part;
+        synchronized (this) {
+            part = partsParReferendum.get(referendum.id());
+        }
         EspaceScrutateurController scrutateur = new EspaceScrutateurController(
-                identifiant(), referendum, this::afficherEspace);
+                identifiant(), referendum, part, this::afficherEspace);
         changerVue(Vues.avecEntete(scrutateur.getVue()));
     }
 
