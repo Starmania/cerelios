@@ -176,6 +176,8 @@ public class AdminController {
                             + ", id=" + reponseFinale.getIdReferendum());
                     afficherSucces("Référendum lancé.\nIdentifiant : " + reponseFinale.getIdReferendum()
                             + "\nEmpreinte de la clé : " + reponseFinale.getEmpreinteCle());
+                    champQuestion.clear();
+                    champDuree.setText("60");
                 } else if (reponseFinale != null) {
                     JOURNAL.warning("Lancement refusé : administrateur=" + identifiant
                             + ", motif=" + reponseFinale.getErreur());
@@ -201,4 +203,5 @@ public class AdminController {
         retour.setText(message);
         retour.setVisible(true);
     }
+
 }
