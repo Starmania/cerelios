@@ -15,4 +15,3 @@ target/
 *.p12
 .~lock.*#
 .DS_Store
-comptes.txt

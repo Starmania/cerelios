@@ -33,21 +33,11 @@ public final class UrneMain {
         int nombre = chargerComptes(authentification, fichierComptes);
         JOURNAL.info(nombre + " compte(s) chargé(s) depuis " + fichierComptes.toAbsolutePath());
 
-        // Appelé une fois à la clôture de chaque référendum : pour l'instant, on
-        // journalise seulement.
         Referundum.Scrutateurs scrutateurs = (idReferendum, agregat) -> JOURNAL
                 .info("Clôture du référendum " + idReferendum
                         + " : agrégat à déchiffrer par les scrutateurs");
 
         Organisateur organisateur = new Organisateur(GROUPE, scrutateurs);
-
-        // DÉMO UNIQUEMENT : le compte "scrutateur" a déjà publié sa part de clé, pour
-        // qu'un
-        // administrateur puisse lancer un référendum sans passer par l'espace
-        // scrutateur.
-        // Une part ne sert qu'à un référendum : redémarre l'urne pour en lancer un
-        // autre.
-        organisateur.publierPart("scrutateur", Elgamal.keyGen(GROUPE).publique());
 
         ServeurUrne serveur = new ServeurUrne(port, authentification, organisateur);
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
@@ -59,7 +49,7 @@ public final class UrneMain {
         }));
 
         JOURNAL.info("Urne démarrée sur le port " + serveur.ouvrir());
-        serveur.demarrer(); // bloque tant que le serveur tourne
+        serveur.demarrer();
     }
 
     /**
@@ -102,4 +92,5 @@ public final class UrneMain {
         }
         return nombre;
     }
+
 }
