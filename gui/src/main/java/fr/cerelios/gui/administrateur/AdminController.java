@@ -47,8 +47,11 @@ public class AdminController {
     private final Label retour = new Label();
     private final Button boutonLancer = new Button("Lancer le référendum");
 
-    public AdminController(String identifiant, Runnable surDeconnexion) {
+    private final String motDePasse;
+
+    public AdminController(String identifiant, String motDePasse, Runnable surDeconnexion) {
         this.identifiant = identifiant;
+        this.motDePasse = motDePasse;
         this.surDeconnexion = surDeconnexion;
     }
 

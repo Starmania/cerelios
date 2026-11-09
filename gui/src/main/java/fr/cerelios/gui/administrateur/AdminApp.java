@@ -14,7 +14,7 @@ public class AdminApp extends EspaceApp {
 
     @Override
     protected void afficherEspace() {
-        AdminController admin = new AdminController(identifiant(), this::deconnecter);
+        AdminController admin = new AdminController(identifiant(), motDePasse(), this::deconnecter);
         changerVue(Vues.avecEntete(admin.getVue()));
     }
 
