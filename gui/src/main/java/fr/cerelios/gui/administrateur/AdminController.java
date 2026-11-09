@@ -117,7 +117,7 @@ public class AdminController {
                 .distinct()
                 .toList();
 
-        if (question.isEmpty() || reponse1.isEmpty() || reponse2.isEmpty() || motDePasse.isEmpty()) {
+        if (question.isEmpty() || reponse1.isEmpty() || reponse2.isEmpty()) {
             afficherErreur("Veuillez remplir la question, les deux réponses et le mot de passe.");
             return;
         }
