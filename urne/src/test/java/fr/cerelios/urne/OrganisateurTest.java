@@ -11,6 +11,7 @@ import fr.cerelios.crypto.Elgamal;
 import fr.cerelios.crypto.Elgamal.Chiffre;
 import fr.cerelios.crypto.Elgamal.PaireDeCles;
 import fr.cerelios.crypto.Groupe;
+import fr.cerelios.crypto.Preuves;
 import fr.cerelios.urne.Referundum.Question;
 import java.math.BigInteger;
 import java.time.Duration;
@@ -32,7 +33,7 @@ class OrganisateurTest {
     Organisateur organisateur = new Organisateur(GROUPE, (id, agregat) -> {});
 
     private void publierUnePart(String scrutateur) {
-        organisateur.publierPart(scrutateur, Elgamal.keyGen(GROUPE).publique());
+        Parts.publier(organisateur, scrutateur, Elgamal.keyGen(GROUPE));
     }
 
     // Critère d'acceptation 1 d'US-05 : le vote est ouvert et les scrutateurs désignés le dépouillent ensemble.
@@ -43,8 +44,8 @@ class OrganisateurTest {
         Organisateur avecDepouillement = new Organisateur(GROUPE, (id, agregat) -> sollicitation.complete(agregat));
         PaireDeCles carole = Elgamal.keyGen(GROUPE);
         PaireDeCles david = Elgamal.keyGen(GROUPE);
-        avecDepouillement.publierPart("carole", carole.publique());
-        avecDepouillement.publierPart("david", david.publique());
+        Parts.publier(avecDepouillement, "carole", carole);
+        Parts.publier(avecDepouillement, "david", david);
 
         Referundum referundum =
                 avecDepouillement.lancer(QUESTION, Instant.now().plusMillis(500), Set.of("carole", "david"));
@@ -121,7 +122,7 @@ class OrganisateurTest {
                 new Organisateur(GROUPE, (id, agregat) -> attente(agregats, id).complete(agregat));
 
         PaireDeCles premiereCle = Elgamal.keyGen(GROUPE);
-        plusieurs.publierPart("carole", premiereCle.publique());
+        Parts.publier(plusieurs, "carole", premiereCle);
         Referundum premier = plusieurs.lancer(QUESTION, Instant.now().plusMillis(500), Set.of("carole"));
         premier.deposer("alice", Elgamal.encrypt(GROUPE, premier.cle(), 1));
         Chiffre agregatPremier =
@@ -129,7 +130,7 @@ class OrganisateurTest {
         assertTrue(premier.verifFini());
 
         PaireDeCles secondeCle = Elgamal.keyGen(GROUPE);
-        plusieurs.publierPart("carole", secondeCle.publique());
+        Parts.publier(plusieurs, "carole", secondeCle);
         Referundum second = plusieurs.lancer(QUESTION, Instant.now().plusMillis(500), Set.of("carole"));
         // Alice a voté au premier référendum, pas au second : son émargement ne la bloque pas.
         second.deposer("alice", Elgamal.encrypt(GROUPE, second.cle(), 0));
@@ -147,7 +148,30 @@ class OrganisateurTest {
 
     @Test
     void unePartInvalideEstRefusee() {
-        assertThrows(IllegalArgumentException.class, () -> organisateur.publierPart("carole", BigInteger.ONE));
+        assertThrows(IllegalArgumentException.class, () ->
+                organisateur.publierPart("carole", BigInteger.ONE, Parts.preuve(Elgamal.keyGen(GROUPE), "carole")));
+    }
+
+    // Critère d'acceptation 2 d'US-03 : l'urne refuse une clé sans preuve valide.
+    @Test
+    void unePartSansPreuveDeSaCleSecreteEstRefusee() {
+        PaireDeCles carole = Elgamal.keyGen(GROUPE);
+        // Preuve faite avec une autre clé secrète : carole ne prouve pas connaître celle de sa part.
+        Preuves.PreuveSchnorr preuveDUneAutreCle = Parts.preuve(Elgamal.keyGen(GROUPE), "carole");
+
+        IllegalArgumentException refus = assertThrows(IllegalArgumentException.class,
+                () -> organisateur.publierPart("carole", carole.publique(), preuveDUneAutreCle));
+        assertEquals("Preuve de connaissance de la clé secrète invalide", refus.getMessage());
+        assertThrows(IllegalArgumentException.class,
+                () -> organisateur.lancer(QUESTION, DANS_UNE_HEURE, Set.of("carole")));
+    }
+
+    @Test
+    void unePreuveFaitePourUnAutreScrutateurEstRefusee() {
+        PaireDeCles part = Elgamal.keyGen(GROUPE);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> organisateur.publierPart("carole", part.publique(), Parts.preuve(part, "david")));
     }
 
     private static CompletableFuture<Chiffre> attente(Map<String, CompletableFuture<Chiffre>> agregats, String id) {
