@@ -6,18 +6,22 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.google.protobuf.ByteString;
+import fr.cerelios.crypto.DechiffrementImpossibleException;
 import fr.cerelios.crypto.Elgamal;
 import fr.cerelios.crypto.Elgamal.Chiffre;
+import fr.cerelios.crypto.Elgamal.PaireDeCles;
 import fr.cerelios.crypto.Groupe;
 import fr.cerelios.protocole.messages.DemandeConnexion;
 import fr.cerelios.protocole.messages.DemandeDepot;
 import fr.cerelios.protocole.messages.DemandeLancement;
 import fr.cerelios.protocole.messages.DemandePublicationCle;
+import fr.cerelios.protocole.messages.DemandeResultat;
 import fr.cerelios.protocole.messages.Message;
 import fr.cerelios.protocole.messages.ReponseConnexion;
 import fr.cerelios.protocole.messages.ReponseDepot;
 import fr.cerelios.protocole.messages.ReponseLancement;
 import fr.cerelios.protocole.messages.ReponsePublicationCle;
+import fr.cerelios.protocole.messages.ReponseResultat;
 import fr.cerelios.protocole.messages.RoleCompte;
 import fr.cerelios.protocole.messages.TestDemande;
 import fr.cerelios.urne.Referundum.Question;
@@ -269,6 +273,68 @@ class ServeurUrneTest {
         assertEquals(nombre, Set.copyOf(recus).size(), "Chaque bulletin doit avoir son propre reçu");
         horloge.regleHorloge(fin.plusSeconds(1));
         assertEquals(nombre, referundum.bulletins().size(), "Aucun bulletin ne doit être perdu ni dupliqué");
+    }
+
+    // Critère d'acceptation 1 d'US-19.
+    @Test
+    void unResultatPublieDonneLesVoixEtLaReponseMajoritaire() throws DechiffrementImpossibleException {
+        ReponseResultat reponse = consulterApresVote(1, 0, 1);
+
+        assertTrue(reponse.getDisponible());
+        assertEquals(QUESTION.intitule(), reponse.getQuestion());
+        assertEquals(3, reponse.getNombreBulletins());
+        assertEquals(QUESTION.reponses(), reponse.getReponsesList());
+        assertEquals(List.of(1, 2), reponse.getVoixList());
+        assertEquals("Oui", reponse.getReponseMajoritaire());
+        assertEquals("« Oui » obtient la majorité absolue.", reponse.getMessage());
+    }
+
+    // Critère d'acceptation 2 d'US-19.
+    @Test
+    void uneEgaliteAnnonceQuUnNouveauReferendumDoitEtreLance() throws DechiffrementImpossibleException {
+        ReponseResultat reponse = consulterApresVote(1, 0);
+
+        assertTrue(reponse.getDisponible());
+        assertEquals(List.of(1, 1), reponse.getVoixList());
+        assertEquals("", reponse.getReponseMajoritaire());
+        assertEquals("Aucune réponse n'a la majorité absolue : un nouveau référendum doit être lancé.",
+            reponse.getMessage());
+    }
+
+    @Test
+    void unResultatNonPublieOuUnReferendumInconnuEstRefuse() {
+        Referundum referundum = unReferendumOuvert();
+
+        assertEquals("Le résultat n'est pas encore publié", consulter(serveur, referundum.id()).getErreur());
+        assertEquals("Référendum inconnu", consulter(serveur, "inconnu").getErreur());
+    }
+
+    /** Vote, clôt, publie le résultat avec la part du seul scrutateur, puis le consulte par le serveur. */
+    private static ReponseResultat consulterApresVote(int... votes) throws DechiffrementImpossibleException {
+        Instant maintenant = Instant.now();
+        HorlogeControle horloge = new HorlogeControle(maintenant);
+        Organisateur organisateurTest = new Organisateur(GROUPE, (id, agregat) -> {}, horloge);
+        ServeurUrne serveurTest = new ServeurUrne(0, authentification, organisateurTest);
+        PaireDeCles scrutateur = Elgamal.keyGen(GROUPE);
+        organisateurTest.publierPart("carole", scrutateur.publique());
+        Instant fin = maintenant.plusSeconds(60);
+        Referundum referundum = organisateurTest.lancer(QUESTION, fin, Set.of("carole"));
+        for (int i = 0; i < votes.length; i++) {
+            referundum.deposer("electeur" + i, Elgamal.encrypt(GROUPE, referundum.cle(), votes[i]));
+        }
+        horloge.regleHorloge(fin.plusSeconds(1));
+        Chiffre agregat = referundum.agregat().orElseThrow();
+        referundum.publierResultat(List.of(Elgamal.dechiffrementPartiel(GROUPE, agregat, scrutateur.secrete())));
+        return consulter(serveurTest, referundum.id());
+    }
+
+    private static ReponseResultat consulter(ServeurUrne cible, String idReferendum) {
+        DemandeResultat demande = DemandeResultat.newBuilder()
+            .setIdentifiant("carole")
+            .setMotDePasse("s3cret")
+            .setIdReferendum(idReferendum)
+            .build();
+        return cible.traiterMessage(Message.newBuilder().setDemandeResultat(demande).build()).getReponseResultat();
     }
 
     /** Lance un référendum par les vrais messages, puis le retrouve par son identifiant. */

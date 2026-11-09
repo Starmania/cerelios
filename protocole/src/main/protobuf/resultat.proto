@@ -1,0 +1,29 @@
+syntax = "proto3";
+
+package cerelios;
+
+option java_package = "fr.cerelios.protocole.messages";
+option java_multiple_files = true;
+
+// Résultat d'un référendum clos, demandé par un électeur.
+
+message DemandeResultat {
+  string identifiant = 1;
+  string mot_de_passe = 2;
+  string id_referendum = 3;
+}
+
+// Résultat publié ; erreur n'est renseignée que s'il n'est pas disponible.
+message ReponseResultat {
+  bool disponible = 1;
+  string erreur = 2;
+  string question = 3;
+  // voix[i] est le nombre de voix de reponses[i].
+  repeated string reponses = 4;
+  repeated int32 voix = 5;
+  int32 nombre_bulletins = 6;
+  // Vide si aucune réponse n'a la majorité absolue.
+  string reponse_majoritaire = 7;
+  // Le verdict, à afficher à l'électeur.
+  string message = 8;
+}

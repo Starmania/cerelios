@@ -1,5 +1,6 @@
 package fr.cerelios.urne;
 
+import fr.cerelios.crypto.DechiffrementImpossibleException;
 import fr.cerelios.crypto.Elgamal;
 import fr.cerelios.crypto.Elgamal.Chiffre;
 import fr.cerelios.crypto.Groupe;
@@ -67,6 +68,21 @@ public class Referundum {
         }
     }
 
+    /** Résultat publié : le nombre de bulletins et les voix de chaque réponse, selon sa place. */
+    public record Resultat(int nombreBulletins, int voixReponse0, int voixReponse1) {
+
+        /**
+         * Place de la réponse ayant la majorité absolue, vide en cas d'égalité. Avec deux réponses et
+         * sans vote blanc, avoir plus de voix que l'autre réponse, c'est avoir plus de la moitié.
+         */
+        public Optional<Integer> majorite() {
+            if (voixReponse0 == voixReponse1) {
+                return Optional.empty();
+            }
+            return Optional.of(voixReponse1 > voixReponse0 ? 1 : 0);
+        }
+    }
+
     private static final Logger JOURNAL = Logger.getLogger(Referundum.class.getName());
     private static final SecureRandom ALEA = new SecureRandom();
 
@@ -97,6 +113,8 @@ public class Referundum {
     private boolean clos;
     // Calculé à la clôture seulement ; reste nul si aucun bulletin n'a été reçu.
     private Chiffre agregat;
+    // Nul tant que le résultat n'est pas publié.
+    private Resultat resultat;
 
     /**
      * Ouvre le référendum jusqu'à {@code dateFin}, où il sera clos automatiquement. Les bulletins
@@ -252,6 +270,34 @@ public class Referundum {
         }
     }
 
+    /**
+     * Déchiffre l'agrégat avec les déchiffrements partiels de tous les scrutateurs et publie le
+     * résultat. Les partiels doivent avoir été vérifiés avant : {@link Elgamal#decrypt} ne les
+     * vérifie pas.
+     *
+     * @throws IllegalStateException si le référendum n'est pas clos ou si le résultat est déjà publié
+     * @throws DechiffrementImpossibleException s'il manque une part ou si une part est erronée
+     */
+    public void publierResultat(List<BigInteger> partiels) throws DechiffrementImpossibleException {
+        exigerClos();
+        synchronized (this) {
+            if (resultat != null) {
+                throw new IllegalStateException("Résultat déjà publié");
+            }
+            int total = bulletins.size();
+            int voixReponse1 = Elgamal.decrypt(groupe, agregat, partiels, total);
+            resultat = new Resultat(total, total - voixReponse1, voixReponse1);
+        }
+    }
+
+    /** Résultat publié, vide tant qu'il ne l'est pas. */
+    public Optional<Resultat> resultat() {
+        verifFini();
+        synchronized (this) {
+            return Optional.ofNullable(resultat);
+        }
+    }
+
     private void exigerClos() {
         if (!verifFini()) {
             throw new IllegalStateException("Référendum en cours : rien n'est publié avant sa date de fin");
@@ -269,7 +315,8 @@ public class Referundum {
         // Un aléa cryptographique, pour que l'ordre de dépôt ne puisse pas être reconstitué.
         Collections.shuffle(bulletins, ALEA);
         if (bulletins.isEmpty()) {
-            // Rien à déchiffrer : les scrutateurs ne sont pas sollicités.
+            // Rien à déchiffrer : les scrutateurs ne sont pas sollicités et le résultat est connu.
+            resultat = new Resultat(0, 0, 0);
             return null;
         }
         Chiffre somme = bulletins.get(0);
