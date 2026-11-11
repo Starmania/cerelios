@@ -70,10 +70,14 @@ public class ServeurUrne extends ServeurSocket {
 
     private ReponseConnexion connecter(DemandeConnexion demande) {
         ReponseConnexion.Builder reponse = ReponseConnexion.newBuilder();
-        authentification.authentifier(demande.getIdentifiant(), demande.getMotDePasse()).ifPresent(roles -> {
-            reponse.setAcceptee(true);
-            roles.forEach(role -> reponse.addRoles(RoleCompte.valueOf("ROLE_" + role.name())));
-        });
+        authentification.authentifier(demande.getIdentifiant(), demande.getMotDePasse()).ifPresentOrElse(
+                roles -> {
+                    reponse.setAcceptee(true);
+                    roles.forEach(role -> reponse.addRoles(RoleCompte.valueOf("ROLE_" + role.name())));
+                },
+                // Pas de fuite : un identifiant inconnu est bloqué de la même façon qu'un compte.
+                () -> authentification.blocageRestant(demande.getIdentifiant())
+                        .ifPresent(d -> reponse.setBloqueSecondes((d.toMillis() + 999) / 1000)));
         return reponse.build();
     }
 

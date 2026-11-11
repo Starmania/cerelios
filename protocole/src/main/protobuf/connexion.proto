@@ -23,4 +23,5 @@ message DemandeConnexion {
 message ReponseConnexion {
   bool acceptee = 1;
   repeated RoleCompte roles = 2;
+  int64 bloque_secondes = 3;
 }
