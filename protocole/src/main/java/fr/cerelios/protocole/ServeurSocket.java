@@ -46,12 +46,12 @@ public abstract class ServeurSocket implements AutoCloseable {
     }
 
     /**
-     * Crée la socket d'écoute.
+     * Crée le socket d'écoute, en TLS. Les tests le redéfinissent pour choisir leur certificat.
      *
      * @return ServerSocket
      */
     protected ServerSocket creerEcoute(int port) throws IOException {
-        return new ServerSocket(port);
+        return Tls.ecoute(port);
     }
 
     public void demarrer() {
