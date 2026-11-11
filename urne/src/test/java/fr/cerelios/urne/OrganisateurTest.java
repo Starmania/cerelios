@@ -3,7 +3,6 @@ package fr.cerelios.urne;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
-import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import fr.cerelios.crypto.DechiffrementImpossibleException;
@@ -40,18 +39,24 @@ class OrganisateurTest {
     @Test
     void uneFoisLesClesPublieesLeReferendumEstOuvertEtDepouillableParSesScrutateurs()
             throws DechiffrementImpossibleException {
-        CompletableFuture<Chiffre> sollicitation = new CompletableFuture<>();
-        Organisateur avecDepouillement = new Organisateur(GROUPE, (id, agregat) -> sollicitation.complete(agregat));
+        Map<String, CompletableFuture<Chiffre>> sollicitations = new ConcurrentHashMap<>();
+        HorlogeControle horloge = new HorlogeControle(Instant.now());
+        Organisateur avecDepouillement = new Organisateur(
+                GROUPE, (id, agregat) -> attente(sollicitations, id).complete(agregat), horloge);
         PaireDeCles carole = Elgamal.keyGen(GROUPE);
         PaireDeCles david = Elgamal.keyGen(GROUPE);
         Parts.publier(avecDepouillement, "carole", carole);
         Parts.publier(avecDepouillement, "david", david);
 
-        Referundum referundum =
-                avecDepouillement.lancer(QUESTION, Instant.now().plusMillis(500), Set.of("carole", "david"));
+        Instant fin = horloge.instant().plusSeconds(60);
+        Referundum referundum = avecDepouillement.lancer(QUESTION, fin, Set.of("carole", "david"));
         referundum.deposer("alice", Elgamal.encrypt(GROUPE, referundum.cle(), 1));
+        horloge.regleHorloge(fin.plusSeconds(1));
+        assertTrue(referundum.verifFini());
 
-        Chiffre agregat = assertTimeoutPreemptively(Duration.ofSeconds(5), () -> sollicitation.get());
+        // Les scrutateurs sont sollicités avec l'identifiant du référendum clos, et lui seul.
+        assertEquals(Set.of(referundum.id()), sollicitations.keySet());
+        Chiffre agregat = sollicitations.get(referundum.id()).getNow(null);
         List<BigInteger> partiels = List.of(
                 Elgamal.dechiffrementPartiel(GROUPE, agregat, carole.secrete()),
                 Elgamal.dechiffrementPartiel(GROUPE, agregat, david.secrete()));
@@ -118,25 +123,30 @@ class OrganisateurTest {
     @Test
     void unReferendumTermineEtUnNouveauCoexistentSeparement() throws DechiffrementImpossibleException {
         Map<String, CompletableFuture<Chiffre>> agregats = new ConcurrentHashMap<>();
+        // Horloge réglée à la main : pas de course contre une date de fin en temps réel.
+        HorlogeControle horloge = new HorlogeControle(Instant.now());
         Organisateur plusieurs =
-                new Organisateur(GROUPE, (id, agregat) -> attente(agregats, id).complete(agregat));
+                new Organisateur(GROUPE, (id, agregat) -> attente(agregats, id).complete(agregat), horloge);
 
         PaireDeCles premiereCle = Elgamal.keyGen(GROUPE);
         Parts.publier(plusieurs, "carole", premiereCle);
-        Referundum premier = plusieurs.lancer(QUESTION, Instant.now().plusMillis(500), Set.of("carole"));
+        Instant finPremier = horloge.instant().plusSeconds(60);
+        Referundum premier = plusieurs.lancer(QUESTION, finPremier, Set.of("carole"));
         premier.deposer("alice", Elgamal.encrypt(GROUPE, premier.cle(), 1));
-        Chiffre agregatPremier =
-                assertTimeoutPreemptively(Duration.ofSeconds(5), () -> attente(agregats, premier.id()).get());
+        horloge.regleHorloge(finPremier.plusSeconds(1));
         assertTrue(premier.verifFini());
+        Chiffre agregatPremier = attente(agregats, premier.id()).getNow(null);
 
         PaireDeCles secondeCle = Elgamal.keyGen(GROUPE);
         Parts.publier(plusieurs, "carole", secondeCle);
-        Referundum second = plusieurs.lancer(QUESTION, Instant.now().plusMillis(500), Set.of("carole"));
+        Instant finSecond = horloge.instant().plusSeconds(60);
+        Referundum second = plusieurs.lancer(QUESTION, finSecond, Set.of("carole"));
         // Alice a voté au premier référendum, pas au second : son émargement ne la bloque pas.
         second.deposer("alice", Elgamal.encrypt(GROUPE, second.cle(), 0));
         second.deposer("bob", Elgamal.encrypt(GROUPE, second.cle(), 0));
-        Chiffre agregatSecond =
-                assertTimeoutPreemptively(Duration.ofSeconds(5), () -> attente(agregats, second.id()).get());
+        horloge.regleHorloge(finSecond.plusSeconds(1));
+        assertTrue(second.verifFini());
+        Chiffre agregatSecond = attente(agregats, second.id()).getNow(null);
 
         assertEquals(Optional.of(premier), plusieurs.referundum(premier.id()));
         assertEquals(Optional.of(second), plusieurs.referundum(second.id()));
@@ -144,6 +154,10 @@ class OrganisateurTest {
         assertEquals(2, second.bulletins().size());
         assertEquals(1, depouiller(agregatPremier, premiereCle, 1));
         assertEquals(0, depouiller(agregatSecond, secondeCle, 2));
+        // Chaque référendum a sa clé : la part du second ne déchiffre pas le premier.
+        assertThrows(DechiffrementImpossibleException.class, () -> depouiller(agregatPremier, secondeCle, 1));
+        assertEquals(Map.of("carole", premiereCle.publique()), plusieurs.partsDesignees(premier.id()));
+        assertEquals(Map.of("carole", secondeCle.publique()), plusieurs.partsDesignees(second.id()));
     }
 
     @Test
