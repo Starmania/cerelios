@@ -16,4 +16,13 @@ public final class Contextes {
     public static String publicationPart(String scrutateur) {
         return "publication-part/" + scrutateur;
     }
+
+    /**
+     * Contexte de la preuve de Chaum-Pedersen jointe au déchiffrement partiel de {@code scrutateur}
+     * pour le référendum {@code idReferendum} : elle ne vaut ni pour un autre référendum, ni pour un
+     * autre compte.
+     */
+    public static String dechiffrement(String idReferendum, String scrutateur) {
+        return "dechiffrement/" + idReferendum + "/" + scrutateur;
+    }
 }

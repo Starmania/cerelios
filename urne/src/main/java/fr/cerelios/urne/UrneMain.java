@@ -38,9 +38,11 @@ public final class UrneMain {
         JOURNAL.info(nombre + " compte(s) chargé(s) depuis " + fichierComptes.toAbsolutePath());
         SSLContext tls = contexteTls();
 
+        // Les scrutateurs viennent chercher l'agrégat et déposent leur déchiffrement partiel
+        // (DemandeAgregat, DemandeDechiffrement) : l'urne n'a qu'à noter la clôture.
         Referundum.Scrutateurs scrutateurs = (idReferendum, agregat) -> JOURNAL
                 .info("Clôture du référendum " + idReferendum
-                        + " : agrégat à déchiffrer par les scrutateurs");
+                        + " : agrégat publié, en attente des déchiffrements partiels");
 
         Organisateur organisateur = new Organisateur(GROUPE, scrutateurs);
 

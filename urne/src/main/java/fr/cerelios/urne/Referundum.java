@@ -185,7 +185,7 @@ public class Referundum {
             }
         } catch (RuntimeException e) {
             // Sans quoi la minuterie l'avalerait sans rien dire.
-            JOURNAL.log(Level.SEVERE, "Échec du dépouillement à la clôture du référendum", e);
+            JOURNAL.log(Level.SEVERE, "Échec du dépouillement à la clôture du référendum " + id, e);
         }
     }
 
