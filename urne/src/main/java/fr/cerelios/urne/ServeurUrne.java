@@ -37,7 +37,7 @@ public class ServeurUrne extends ServeurSocket {
     // du compte à un attaquant.
     private static final String COMPTE_NON_AUTORISE = "Compte non autorisé";
     private static final String REFERENDUM_INCONNU = "Référendum inconnu";
-    private static final String AUCUNE_MAJORITE = "Aucune réponse n'a la majorité absolue : un nouveau référendum doit être lancé.";
+    private static final String AUCUNE_MAJORITE = "pas de majorité absolue : un nouveau référendum doit être lancé.";
 
     private final Authentification authentification;
     private final Organisateur organisateur;
