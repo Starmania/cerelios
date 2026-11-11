@@ -41,7 +41,7 @@ public class Authentification {
     private static final Duration BLOCAGE = Duration.ofMinutes(15);
     // les nouveaux identifiants inconnus ne sont plus suivis (protection
     // mémoire).
-    private static final int ECHECS_SUIVIS_MAX = 10_000;
+    private static final int ECHECS_SUIVIS_MAX_PAR_DEFAUT = 10_000;
 
     private static final SecureRandom ALEA = new SecureRandom();
     private static final Logger JOURNAL = Logger.getLogger(Authentification.class.getName());
@@ -72,6 +72,7 @@ public class Authentification {
     // comptes existent.
     private final Map<String, Echecs> echecs = new ConcurrentHashMap<>();
     private final Clock horloge;
+    private final int echecsSuivisMax;
 
     public Authentification() {
         this(Clock.systemUTC());
@@ -79,7 +80,17 @@ public class Authentification {
 
     @TestOnly
     Authentification(Clock horloge) {
+        this(horloge, ECHECS_SUIVIS_MAX_PAR_DEFAUT);
+    }
+
+    /** {@code echecsSuivisMax} réduit permet de tester la table pleine sans 10 000 calculs PBKDF2. */
+    @TestOnly
+    Authentification(Clock horloge, int echecsSuivisMax) {
         this.horloge = Objects.requireNonNull(horloge, "horloge");
+        if (echecsSuivisMax < 1) {
+            throw new IllegalArgumentException("echecsSuivisMax doit être positif");
+        }
+        this.echecsSuivisMax = echecsSuivisMax;
     }
 
     /**
@@ -151,9 +162,9 @@ public class Authentification {
 
     /** Compte un échec ; renvoie vrai si l'identifiant devient bloqué. */
     private boolean enregistrerEchec(String identifiant, Instant maintenant) {
-        if (echecs.size() >= ECHECS_SUIVIS_MAX && !echecs.containsKey(identifiant)) {
+        if (echecs.size() >= echecsSuivisMax && !echecs.containsKey(identifiant)) {
             purger(maintenant);
-            if (echecs.size() >= ECHECS_SUIVIS_MAX) {
+            if (echecs.size() >= echecsSuivisMax) {
                 if (!comptes.containsKey(identifiant)) {
                     JOURNAL.warning("Table des échecs pleine : identifiant inconnu non suivi");
                     return false;

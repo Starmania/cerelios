@@ -37,7 +37,8 @@ public class ServeurUrne extends ServeurSocket {
     // du compte à un attaquant.
     private static final String COMPTE_NON_AUTORISE = "Compte non autorisé";
     private static final String REFERENDUM_INCONNU = "Référendum inconnu";
-    private static final String AUCUNE_MAJORITE = "pas de majorité absolue : un nouveau référendum doit être lancé.";
+    private static final String AUCUNE_MAJORITE =
+            "Aucune réponse n'a la majorité absolue : un nouveau référendum doit être lancé.";
 
     private final Authentification authentification;
     private final Organisateur organisateur;
@@ -74,6 +75,7 @@ public class ServeurUrne extends ServeurSocket {
                     reponse.setAcceptee(true);
                     roles.forEach(role -> reponse.addRoles(RoleCompte.valueOf("ROLE_" + role.name())));
                 },
+                // Pas de fuite : un identifiant inconnu est bloqué de la même façon qu'un compte.
                 () -> authentification.blocageRestant(demande.getIdentifiant())
                         .ifPresent(d -> reponse.setBloqueSecondes((d.toMillis() + 999) / 1000)));
         return reponse.build();
@@ -165,15 +167,15 @@ public class ServeurUrne extends ServeurSocket {
         Resultat resultat = publie.get();
         Question question = referundum.get().question();
         reponse.setDisponible(true)
-                .setQuestion(question.intitule())
-                .addAllReponses(question.reponses())
-                .addVoix(resultat.voixReponse0())
-                .addVoix(resultat.voixReponse1())
-                .setNombreBulletins(resultat.nombreBulletins());
+            .setQuestion(question.intitule())
+            .addAllReponses(question.reponses())
+            .addVoix(resultat.voixReponse0())
+            .addVoix(resultat.voixReponse1())
+            .setNombreBulletins(resultat.nombreBulletins());
         resultat.majorite().ifPresentOrElse(
-                place -> reponse.setReponseMajoritaire(question.reponses().get(place))
-                        .setMessage("« " + question.reponses().get(place) + " » obtient la majorité absolue."),
-                () -> reponse.setMessage(AUCUNE_MAJORITE));
+            place -> reponse.setReponseMajoritaire(question.reponses().get(place))
+                .setMessage("« " + question.reponses().get(place) + " » obtient la majorité absolue."),
+            () -> reponse.setMessage(AUCUNE_MAJORITE));
         return reponse.build();
     }
 

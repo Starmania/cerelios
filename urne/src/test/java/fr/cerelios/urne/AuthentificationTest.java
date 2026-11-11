@@ -51,6 +51,7 @@ class AuthentificationTest {
         }
     }
 
+    // Critère d'acceptation 1 d'US-01.
     @Test
     void desIdentifiantsCorrectsDonnentLesRolesDuCompteEtEuxSeuls() {
         authentification.inscrire("alice", "s3cret", ELECTEUR);
@@ -61,7 +62,6 @@ class AuthentificationTest {
     }
 
     @Test
-
     void unScrutateurPeutAussiEtreElecteur() {
         authentification.inscrire("carole", "s3cret", Set.of(Role.ELECTEUR, Role.SCRUTATEUR));
 
@@ -78,6 +78,7 @@ class AuthentificationTest {
                 () -> authentification.inscrire("alice", "s3cret", Set.of(Role.ADMINISTRATEUR, Role.SCRUTATEUR)));
     }
 
+    // Critère d'acceptation 2 d'US-01.
     @Test
     void unMotDePasseIncorrectEstRefuseEtLEchecEstJournalise() {
         authentification.inscrire("alice", "s3cret", ELECTEUR);
@@ -198,16 +199,22 @@ class AuthentificationTest {
     @Test
     void laTableDesEchecsNeGrossitPasSansLimite() {
         HorlogeMobile horloge = new HorlogeMobile();
-        Authentification auth = new Authentification(horloge);
+        // Table de 2 entrées : chaque tentative coûte un calcul PBKDF2 complet.
+        Authentification auth = new Authentification(horloge, 2);
         auth.inscrire("alice", "bon", ELECTEUR);
 
-        for (int i = 0; i < 10_050; i++) {
-            auth.authentifier("fantome" + i, "x");
+        auth.authentifier("fantome0", "x");
+        auth.authentifier("fantome1", "x");
+        // La table est pleine : un troisième identifiant inconnu n'est plus suivi, ni donc bloqué.
+        for (int i = 0; i < 3; i++) {
+            auth.authentifier("fantome2", "x");
         }
-        // compte réel reste suivi et bloquable malgré la table pleine.
+        assertTrue(auth.blocageRestant("fantome2").isEmpty());
+        // Un compte réel reste suivi et bloquable malgré la table pleine.
         for (int i = 0; i < 3; i++) {
             auth.authentifier("alice", "faux");
         }
         assertTrue(auth.authentifier("alice", "bon").isEmpty());
+        assertTrue(auth.blocageRestant("alice").isPresent());
     }
 }
