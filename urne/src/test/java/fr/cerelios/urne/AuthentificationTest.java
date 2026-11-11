@@ -5,6 +5,11 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -20,7 +25,32 @@ class AuthentificationTest {
 
     private final Authentification authentification = new Authentification();
 
-    // Critère d'acceptation 1 d'US-01.
+    /**
+     * Horloge réglable à la main, pour tester le blocage sans attendre 15 minutes.
+     */
+    private static final class HorlogeMobile extends Clock {
+        private Instant maintenant = Instant.parse("2026-01-01T10:00:00Z");
+
+        void avancer(Duration duree) {
+            maintenant = maintenant.plus(duree);
+        }
+
+        @Override
+        public Instant instant() {
+            return maintenant;
+        }
+
+        @Override
+        public ZoneId getZone() {
+            return ZoneOffset.UTC;
+        }
+
+        @Override
+        public Clock withZone(ZoneId zone) {
+            return this;
+        }
+    }
+
     @Test
     void desIdentifiantsCorrectsDonnentLesRolesDuCompteEtEuxSeuls() {
         authentification.inscrire("alice", "s3cret", ELECTEUR);
@@ -31,6 +61,7 @@ class AuthentificationTest {
     }
 
     @Test
+
     void unScrutateurPeutAussiEtreElecteur() {
         authentification.inscrire("carole", "s3cret", Set.of(Role.ELECTEUR, Role.SCRUTATEUR));
 
@@ -47,7 +78,6 @@ class AuthentificationTest {
                 () -> authentification.inscrire("alice", "s3cret", Set.of(Role.ADMINISTRATEUR, Role.SCRUTATEUR)));
     }
 
-    // Critère d'acceptation 2 d'US-01.
     @Test
     void unMotDePasseIncorrectEstRefuseEtLEchecEstJournalise() {
         authentification.inscrire("alice", "s3cret", ELECTEUR);
@@ -59,10 +89,12 @@ class AuthentificationTest {
             }
 
             @Override
-            public void flush() {}
+            public void flush() {
+            }
 
             @Override
-            public void close() {}
+            public void close() {
+            }
         };
         Logger logger = Logger.getLogger(Authentification.class.getName());
         logger.addHandler(capture);
@@ -103,5 +135,63 @@ class AuthentificationTest {
         assertThrows(NullPointerException.class, () -> authentification.inscrire("alice", "s3cret", null));
         assertThrows(NullPointerException.class, () -> authentification.authentifier(null, "s3cret"));
         assertThrows(NullPointerException.class, () -> authentification.authentifier("alice", null));
+    }
+
+    @Test
+    void quatriemeTentativeRefuseeSansVerifierLeMotDePasse() {
+        HorlogeMobile horloge = new HorlogeMobile();
+        Authentification auth = new Authentification(horloge);
+        auth.inscrire("alice", "bon", ELECTEUR);
+
+        for (int i = 0; i < 3; i++) {
+            assertTrue(auth.authentifier("alice", "faux").isEmpty());
+        }
+        horloge.avancer(Duration.ofMinutes(14));
+        assertTrue(auth.authentifier("alice", "bon").isEmpty());
+
+        horloge.avancer(Duration.ofMinutes(2));
+        assertEquals(Optional.of(ELECTEUR), auth.authentifier("alice", "bon"));
+    }
+
+    @Test
+    void unSuccesRemetLeCompteurAZero() {
+        Authentification auth = new Authentification(new HorlogeMobile());
+        auth.inscrire("alice", "bon", ELECTEUR);
+
+        auth.authentifier("alice", "faux");
+        auth.authentifier("alice", "faux");
+        assertTrue(auth.authentifier("alice", "bon").isPresent());
+
+        auth.authentifier("alice", "faux");
+        auth.authentifier("alice", "faux");
+        assertTrue(auth.authentifier("alice", "bon").isPresent());
+    }
+
+    @Test
+    void leBlocageNeTouchePasLesAutresIdentifiants() {
+        Authentification auth = new Authentification(new HorlogeMobile());
+        auth.inscrire("alice", "bon", ELECTEUR);
+        auth.inscrire("bob", "bon", ELECTEUR);
+
+        for (int i = 0; i < 3; i++) {
+            auth.authentifier("alice", "faux");
+        }
+        assertTrue(auth.authentifier("alice", "bon").isEmpty());
+        assertTrue(auth.authentifier("bob", "bon").isPresent());
+    }
+
+    @Test
+    void unIdentifiantInconnuEstBloqueAussi() {
+        HorlogeMobile horloge = new HorlogeMobile();
+        Authentification auth = new Authentification(horloge);
+
+        for (int i = 0; i < 3; i++) {
+            auth.authentifier("fantome", "x");
+        }
+        auth.inscrire("fantome", "bon", ELECTEUR);
+        assertTrue(auth.authentifier("fantome", "bon").isEmpty());
+
+        horloge.avancer(Duration.ofMinutes(15));
+        assertTrue(auth.authentifier("fantome", "bon").isPresent());
     }
 }

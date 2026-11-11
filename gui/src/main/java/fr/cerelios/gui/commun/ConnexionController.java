@@ -60,9 +60,10 @@ public class ConnexionController {
             "admin", RoleCompte.ROLE_ADMINISTRATEUR);
 
     private enum Resultat {
-        ACCEPTE, IDENTIFIANTS_INVALIDES, ROLE_REFUSE, ERREUR_PROTOCOLE, CONNEXION_NON_SURE
+        ACCEPTE, IDENTIFIANTS_INVALIDES, ROLE_REFUSE, BLOQUE, ERREUR_PROTOCOLE, CONNEXION_NON_SURE
     }
 
+    private volatile long secondesBlocage;
     private final RoleCompte roleAttendu;
     private final BiConsumer<String, String> onConnect;
     private final ClientSocket client = ClientSocket.parDefaut();
@@ -189,6 +190,10 @@ public class ConnexionController {
         }
         ReponseConnexion reponse = reponseMsg.getReponseConnexion();
         if (!reponse.getAcceptee()) {
+            if (reponse.getBloqueSecondes() > 0) {
+                secondesBlocage = reponse.getBloqueSecondes();
+                return Resultat.BLOQUE;
+            }
             return Resultat.IDENTIFIANTS_INVALIDES;
         }
         return reponse.getRolesList().contains(roleAttendu)
@@ -215,6 +220,11 @@ public class ConnexionController {
             case ERREUR_PROTOCOLE -> "Réponse inattendue du serveur. Réessayez plus tard.";
             case CONNEXION_NON_SURE -> "Connexion refusée : le certificat du serveur n'est pas reconnu.";
             case ACCEPTE -> "";
+            case BLOQUE -> {
+                long minutes = Math.max(1, (secondesBlocage + 59) / 60);
+                yield "Compte bloqué après plusieurs échecs. Réessayez dans " + minutes + " minute"
+                        + (minutes > 1 ? "s" : "") + ".";
+            }
         };
     }
 

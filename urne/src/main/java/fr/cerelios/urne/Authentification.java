@@ -3,6 +3,9 @@ package fr.cerelios.urne;
 import java.security.GeneralSecurityException;
 import java.security.MessageDigest;
 import java.security.SecureRandom;
+import java.time.Clock;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -13,11 +16,19 @@ import java.util.logging.Logger;
 import javax.crypto.SecretKeyFactory;
 import javax.crypto.spec.PBEKeySpec;
 
+import org.jetbrains.annotations.TestOnly;
+
 /**
  * Comptes des utilisateurs, avec leurs rôles, et vérification de leur mot de
  * passe. Seuls un sel
  * aléatoire et l'empreinte PBKDF2 du mot de passe sont conservés, jamais le mot
  * de passe lui-même.
+ *
+ * <p>
+ * Après {@value #ECHECS_MAX} échecs consécutifs sur un identifiant, celui-ci
+ * est bloqué 15
+ * minutes : les tentatives suivantes sont refusées sans vérifier le mot de
+ * passe (US-02).
  */
 public class Authentification {
 
@@ -26,14 +37,39 @@ public class Authentification {
     private static final int OCTETS_SEL = 16;
     private static final int BITS_EMPREINTE = 256;
 
+    // US-02 : après 3 échecs consécutifs sur un identifiant, il est bloqué 15
+    // minutes.
+    private static final int ECHECS_MAX = 3;
+    private static final Duration BLOCAGE = Duration.ofMinutes(15);
+
     private static final SecureRandom ALEA = new SecureRandom();
     private static final Logger JOURNAL = Logger.getLogger(Authentification.class.getName());
 
     private record Compte(byte[] sel, byte[] empreinte, Set<Role> roles) {
     }
 
+    /**
+     * Échecs consécutifs d'un identifiant ; {@code bloqueJusqua} est nul tant qu'il
+     * n'est pas bloqué.
+     */
+    private record Echecs(int nombre, Instant dernier, Instant bloqueJusqua) {
+    }
+
     // Plusieurs clients peuvent se connecter en même temps.
     private final Map<String, Compte> comptes = new ConcurrentHashMap<>();
+    // Suivi par identifiant saisi, même inconnu : sinon le blocage dirait quels
+    // comptes existent.
+    private final Map<String, Echecs> echecs = new ConcurrentHashMap<>();
+    private final Clock horloge;
+
+    public Authentification() {
+        this(Clock.systemUTC());
+    }
+
+    @TestOnly
+    Authentification(Clock horloge) {
+        this.horloge = Objects.requireNonNull(horloge, "horloge");
+    }
 
     /**
      * Crée le compte {@code identifiant} avec son mot de passe et ses rôles. Une
@@ -62,21 +98,54 @@ public class Authentification {
     /**
      * Rôles du compte {@code identifiant} si le mot de passe est le bon, vide
      * sinon. Chaque échec est
-     * journalisé avec l'identifiant, jamais avec le mot de passe.
+     * journalisé avec l'identifiant, jamais avec le mot de passe. Un identifiant
+     * bloqué est refusé
+     * sans vérification du mot de passe, même s'il est le bon.
      */
     public Optional<Set<Role>> authentifier(String identifiant, String motDePasse) {
         Objects.requireNonNull(identifiant, "identifiant");
         Objects.requireNonNull(motDePasse, "motDePasse");
+        Instant maintenant = horloge.instant();
+        // L'identifiant vient du réseau : sans ses caractères de contrôle, il ne peut
+        // pas forger de ligne.
+        String sur = identifiant.replaceAll("\\p{Cntrl}", "?");
+
+        if (estBloque(identifiant, maintenant)) {
+            long minutes = blocageRestant(identifiant).map(d -> (d.toSeconds() + 59) / 60).orElse(0L);
+            JOURNAL.warning("Tentative refusée, identifiant bloqué : " + sur
+                    + " (encore " + minutes + " min)");
+            return Optional.empty();
+        }
+
         Compte compte = comptes.get(identifiant);
         // Comparaison en temps constant : la durée ne dit pas combien d'octets sont
         // justes.
         if (compte != null && MessageDigest.isEqual(compte.empreinte(), empreinte(motDePasse, compte.sel()))) {
+            echecs.remove(identifiant);
             return Optional.of(compte.roles());
         }
-        // L'identifiant vient du réseau : sans ses caractères de contrôle, il ne peut
-        // pas forger de ligne.
-        JOURNAL.warning("Échec d'authentification pour l'identifiant " + identifiant.replaceAll("\\p{Cntrl}", "?"));
+
+        boolean bloque = enregistrerEchec(identifiant, maintenant);
+        JOURNAL.warning("Échec d'authentification pour l'identifiant " + sur
+                + (bloque ? " : identifiant bloqué " + BLOCAGE.toMinutes() + " minutes" : ""));
         return Optional.empty();
+    }
+
+    private boolean estBloque(String identifiant, Instant maintenant) {
+        Echecs e = echecs.get(identifiant);
+        return e != null && e.bloqueJusqua() != null && maintenant.isBefore(e.bloqueJusqua());
+    }
+
+    /** Compte un échec ; renvoie vrai si l'identifiant devient bloqué. */
+    private boolean enregistrerEchec(String identifiant, Instant maintenant) {
+        Echecs apres = echecs.compute(identifiant, (cle, e) -> {
+            // 15 minutes écoulées depuis le dernier échec (ou blocage terminé) : on repart
+            // de zéro.
+            boolean perime = e == null || !maintenant.isBefore(e.dernier().plus(BLOCAGE));
+            int nombre = (perime ? 0 : e.nombre()) + 1;
+            return new Echecs(nombre, maintenant, nombre >= ECHECS_MAX ? maintenant.plus(BLOCAGE) : null);
+        });
+        return apres.bloqueJusqua() != null;
     }
 
     private static byte[] empreinte(String motDePasse, byte[] sel) {
@@ -90,5 +159,17 @@ public class Authentification {
         } finally {
             spec.clearPassword();
         }
+    }
+
+    /**
+     * Durée de blocage restante pour cet identifiant, vide s'il n'est pas bloqué.
+     */
+    public Optional<Duration> blocageRestant(String identifiant) {
+        Echecs e = echecs.get(Objects.requireNonNull(identifiant, "identifiant"));
+        Instant maintenant = horloge.instant();
+        if (e == null || e.bloqueJusqua() == null || !maintenant.isBefore(e.bloqueJusqua())) {
+            return Optional.empty();
+        }
+        return Optional.of(Duration.between(maintenant, e.bloqueJusqua()));
     }
 }
