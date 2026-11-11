@@ -8,6 +8,7 @@ import java.util.function.BiConsumer;
 import java.util.function.Consumer;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import javax.net.ssl.SSLException;
 
 import com.google.protobuf.InvalidProtocolBufferException;
 
@@ -59,7 +60,7 @@ public class ConnexionController {
             "admin", RoleCompte.ROLE_ADMINISTRATEUR);
 
     private enum Resultat {
-        ACCEPTE, IDENTIFIANTS_INVALIDES, ROLE_REFUSE, ERREUR_PROTOCOLE
+        ACCEPTE, IDENTIFIANTS_INVALIDES, ROLE_REFUSE, ERREUR_PROTOCOLE, CONNEXION_NON_SURE
     }
 
     private final RoleCompte roleAttendu;
@@ -135,6 +136,10 @@ public class ConnexionController {
             } catch (InvalidProtocolBufferException e) {
                 JOURNAL.log(Level.SEVERE, "Réponse illisible du serveur", e);
                 resultat = Resultat.ERREUR_PROTOCOLE;
+            } catch (SSLException e) {
+                // Certificat inconnu : peut-être un faux serveur.
+                JOURNAL.log(Level.SEVERE, "Connexion non sécurisée refusée", e);
+                resultat = Resultat.CONNEXION_NON_SURE;
             } catch (IOException e) {
                 JOURNAL.log(Level.WARNING, "Serveur injoignable ou muet, passage en mode local", e);
                 modeLocal = true;
@@ -208,6 +213,7 @@ public class ConnexionController {
             case IDENTIFIANTS_INVALIDES -> "Identifiant ou mot de passe incorrect." + suffixe;
             case ROLE_REFUSE -> "Ce compte n'a pas accès à cet espace." + suffixe;
             case ERREUR_PROTOCOLE -> "Réponse inattendue du serveur. Réessayez plus tard.";
+            case CONNEXION_NON_SURE -> "Connexion refusée : le certificat du serveur n'est pas reconnu.";
             case ACCEPTE -> "";
         };
     }

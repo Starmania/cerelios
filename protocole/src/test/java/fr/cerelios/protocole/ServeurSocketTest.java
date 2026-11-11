@@ -33,6 +33,12 @@ class ServeurSocketTest {
 
     private ServeurSocket creerServeurTest(int port) {
         return new ServeurSocket(port) {
+            // Ces tests portent sur la concurrence ; TLS est testé par TlsTest.
+            @Override
+            protected ServerSocket creerEcoute(int port) throws IOException {
+                return new ServerSocket(port);
+            }
+
             @Override
             protected Message traiterMessage(Message requete) {
                 if (requete.getPayloadCase() == Message.PayloadCase.DEMANDE_CLE) {
@@ -167,6 +173,11 @@ class ServeurSocketTest {
     @Test
     void unClientMuetFinitParEtreDeconnecte() throws Exception {
         ServeurSocket avecDelaiCourt = new ServeurSocket(0, 100) {
+            @Override
+            protected ServerSocket creerEcoute(int port) throws IOException {
+                return new ServerSocket(port);
+            }
+
             @Override
             protected Message traiterMessage(Message requete) {
                 return null;

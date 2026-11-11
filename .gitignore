@@ -13,5 +13,6 @@ target/
 .env
 *.jks
 *.p12
+certificats/
 .~lock.*#
 .DS_Store
