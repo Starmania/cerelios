@@ -2,6 +2,9 @@ package fr.cerelios.urne;
 
 import fr.cerelios.crypto.Elgamal;
 import fr.cerelios.crypto.Groupe;
+import fr.cerelios.crypto.Preuves;
+import fr.cerelios.crypto.Preuves.PreuveSchnorr;
+import fr.cerelios.protocole.Contextes;
 import fr.cerelios.urne.Referundum.Question;
 import java.math.BigInteger;
 import java.time.Clock;
@@ -43,12 +46,19 @@ public class Organisateur {
 
     /**
      * Enregistre la part publique de {@code scrutateur}, qui remplace celle qu'il
-     * avait déjà publiée.
+     * avait déjà publiée. {@code preuve} montre qu'il connaît la clé secrète de cette part : sans
+     * elle, il pourrait publier une part calculée à partir de celles des autres scrutateurs et
+     * contrôler seul la clé du référendum.
      *
-     * @throws IllegalArgumentException si {@code part} n'est pas une clé valide
+     * @throws IllegalArgumentException si {@code part} n'est pas une clé valide ou si
+     *     {@code preuve} ne la prouve pas pour {@code scrutateur}
      */
-    public synchronized void publierPart(String scrutateur, BigInteger part) {
+    public synchronized void publierPart(String scrutateur, BigInteger part, PreuveSchnorr preuve) {
+        Objects.requireNonNull(scrutateur, "scrutateur");
         Elgamal.verifieCle(groupe, part);
+        if (!Preuves.verifierConnaissance(groupe, part, preuve, Contextes.publicationPart(scrutateur))) {
+            throw new IllegalArgumentException("Preuve de connaissance de la clé secrète invalide");
+        }
         parts.put(Objects.requireNonNull(scrutateur, "scrutateur"), part);
     }
 

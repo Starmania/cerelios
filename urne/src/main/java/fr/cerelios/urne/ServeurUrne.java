@@ -2,6 +2,7 @@ package fr.cerelios.urne;
 
 import com.google.protobuf.ByteString;
 import fr.cerelios.crypto.Elgamal.Chiffre;
+import fr.cerelios.crypto.Preuves.PreuveSchnorr;
 import fr.cerelios.protocole.ServeurSocket;
 import fr.cerelios.protocole.messages.DemandeConnexion;
 import fr.cerelios.protocole.messages.DemandeDepot;
@@ -88,7 +89,10 @@ public class ServeurUrne extends ServeurSocket {
         }
         try {
             BigInteger part = new BigInteger(1, demande.getPartPublique().toByteArray());
-            organisateur.publierPart(demande.getIdentifiant(), part);
+            PreuveSchnorr preuve = new PreuveSchnorr(
+                    new BigInteger(1, demande.getPreuveDefi().toByteArray()),
+                    new BigInteger(1, demande.getPreuveReponse().toByteArray()));
+            organisateur.publierPart(demande.getIdentifiant(), part, preuve);
             return reponse.setAcceptee(true).build();
         } catch (IllegalArgumentException e) {
             return reponse.setErreur(e.getMessage()).build();

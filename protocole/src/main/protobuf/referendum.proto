@@ -12,6 +12,10 @@ message DemandePublicationCle {
   string identifiant = 1;
   string mot_de_passe = 2;
   bytes part_publique = 3;
+  // Preuve de Schnorr que le scrutateur connaît la clé secrète de cette part
+  // (contexte : Contextes.publicationPart). Sans preuve valide, la part est refusée.
+  bytes preuve_defi = 4;
+  bytes preuve_reponse = 5;
 }
 
 // Réponse de l'urne : erreur n'est renseignée que si la publication est refusée.

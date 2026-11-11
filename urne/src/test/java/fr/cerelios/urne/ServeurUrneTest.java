@@ -11,6 +11,7 @@ import fr.cerelios.crypto.Elgamal;
 import fr.cerelios.crypto.Elgamal.Chiffre;
 import fr.cerelios.crypto.Elgamal.PaireDeCles;
 import fr.cerelios.crypto.Groupe;
+import fr.cerelios.crypto.Preuves.PreuveSchnorr;
 import fr.cerelios.protocole.messages.DemandeConnexion;
 import fr.cerelios.protocole.messages.DemandeDepot;
 import fr.cerelios.protocole.messages.DemandeLancement;
@@ -114,7 +115,7 @@ class ServeurUrneTest {
     // Critère d'acceptation 1 d'US-05 : le vote est ouvert et l'empreinte de sa clé revient à l'administrateur.
     @Test
     void unAdministrateurLanceUnReferendumQuandLesClesSontPubliees() {
-        assertTrue(publier("carole", "s3cret", Elgamal.keyGen(GROUPE).publique()).getAcceptee());
+        assertTrue(publier("carole", "s3cret", Elgamal.keyGen(GROUPE)).getAcceptee());
 
         ReponseLancement reponse = lancer("alice", "adm1n", DANS_UNE_HEURE, "carole");
 
@@ -129,7 +130,7 @@ class ServeurUrneTest {
     // Critère d'acceptation 5 d'US-05.
     @Test
     void uneQuestionSansExactementDeuxReponsesEstRefusee() {
-        publier("carole", "s3cret", Elgamal.keyGen(GROUPE).publique());
+        publier("carole", "s3cret", Elgamal.keyGen(GROUPE));
 
         ReponseLancement reponse = lancer("alice", "adm1n", DANS_UNE_HEURE, "carole", List.of("Oui", "Non", "Blanc"));
 
@@ -139,7 +140,7 @@ class ServeurUrneTest {
 
     @Test
     void seulUnAdministrateurPeutLancerUnReferendum() {
-        publier("carole", "s3cret", Elgamal.keyGen(GROUPE).publique());
+        publier("carole", "s3cret", Elgamal.keyGen(GROUPE));
 
         for (ReponseLancement reponse :
                 List.of(
@@ -152,7 +153,7 @@ class ServeurUrneTest {
 
     @Test
     void seulUnScrutateurPeutPublierUneCle() {
-        BigInteger part = Elgamal.keyGen(GROUPE).publique();
+        PaireDeCles part = Elgamal.keyGen(GROUPE);
 
         for (ReponsePublicationCle reponse :
                 List.of(publier("alice", "adm1n", part), publier("carole", "faux", part))) {
@@ -163,10 +164,27 @@ class ServeurUrneTest {
 
     @Test
     void uneCleInvalideEstRefuseeAvecSaRaison() {
-        ReponsePublicationCle reponse = publier("carole", "s3cret", BigInteger.ONE);
+        ReponsePublicationCle reponse =
+                publier("carole", "s3cret", BigInteger.ONE, Parts.preuve(Elgamal.keyGen(GROUPE), "carole"));
 
         assertFalse(reponse.getAcceptee());
         assertFalse(reponse.getErreur().isEmpty());
+    }
+
+    // Critère d'acceptation 2 d'US-03, à travers le protocole : une part envoyée sans preuve est refusée.
+    @Test
+    void unePartSansPreuveEstRefuseeAvecSaRaison() {
+        DemandePublicationCle sansPreuve = DemandePublicationCle.newBuilder()
+                .setIdentifiant("carole")
+                .setMotDePasse("s3cret")
+                .setPartPublique(ByteString.copyFrom(Elgamal.keyGen(GROUPE).publique().toByteArray()))
+                .build();
+
+        ReponsePublicationCle reponse = serveur.traiterMessage(
+                Message.newBuilder().setDemandePublicationCle(sansPreuve).build()).getReponsePublicationCle();
+
+        assertFalse(reponse.getAcceptee());
+        assertEquals("Preuve de connaissance de la clé secrète invalide", reponse.getErreur());
     }
 
     // Critère d'acceptation 3 d'US-05 : l'administrateur apprend qui n'a pas publié sa clé.
@@ -181,7 +199,7 @@ class ServeurUrneTest {
     // Critère d'acceptation 4 d'US-05 : la saisie refusée peut être corrigée puis renvoyée.
     @Test
     void uneDateDeFinPasseeEstRefuseeEtLaSaisiePeutEtreCorrigee() {
-        publier("carole", "s3cret", Elgamal.keyGen(GROUPE).publique());
+        publier("carole", "s3cret", Elgamal.keyGen(GROUPE));
 
         ReponseLancement refus = lancer("alice", "adm1n", Instant.now().getEpochSecond() - 1, "carole");
 
@@ -197,7 +215,7 @@ class ServeurUrneTest {
         HorlogeControle horloge = new HorlogeControle(maintenant);
         Organisateur organisateurTest = new Organisateur(GROUPE, (id, agregat) -> {}, horloge);
         ServeurUrne serveurTest = new ServeurUrne(0, authentification, organisateurTest);
-        organisateurTest.publierPart("carole", Elgamal.keyGen(GROUPE).publique());
+        Parts.publier(organisateurTest, "carole", Elgamal.keyGen(GROUPE));
         Instant fin = maintenant.plusSeconds(60);
         Referundum referundum = organisateurTest.lancer(QUESTION, fin, Set.of("carole"));
         horloge.regleHorloge(fin.plusSeconds(1));
@@ -244,7 +262,7 @@ class ServeurUrneTest {
         HorlogeControle horloge = new HorlogeControle(maintenant);
         Organisateur organisateurTest = new Organisateur(GROUPE, (id, agregat) -> {}, horloge);
         ServeurUrne serveurTest = new ServeurUrne(0, authentification, organisateurTest);
-        organisateurTest.publierPart("carole", Elgamal.keyGen(GROUPE).publique());
+        Parts.publier(organisateurTest, "carole", Elgamal.keyGen(GROUPE));
         Instant fin = maintenant.plusSeconds(60);
         Referundum referundum = organisateurTest.lancer(QUESTION, fin, Set.of("carole"));
 
@@ -319,7 +337,7 @@ class ServeurUrneTest {
         Organisateur organisateurTest = new Organisateur(GROUPE, (id, agregat) -> {}, horloge);
         ServeurUrne serveurTest = new ServeurUrne(0, authentification, organisateurTest);
         PaireDeCles scrutateur = Elgamal.keyGen(GROUPE);
-        organisateurTest.publierPart("carole", scrutateur.publique());
+        Parts.publier(organisateurTest, "carole", scrutateur);
         Instant fin = maintenant.plusSeconds(60);
         Referundum referundum = organisateurTest.lancer(QUESTION, fin, Set.of("carole"));
         for (int i = 0; i < votes.length; i++) {
@@ -356,7 +374,7 @@ class ServeurUrneTest {
 
     /** Lance un référendum par les vrais messages, puis le retrouve par son identifiant. */
     private static Referundum unReferendumOuvert() {
-        publier("carole", "s3cret", Elgamal.keyGen(GROUPE).publique());
+        publier("carole", "s3cret", Elgamal.keyGen(GROUPE));
         ReponseLancement lancement = lancer("alice", "adm1n", DANS_UNE_HEURE, "carole");
         return organisateur.referundum(lancement.getIdReferendum()).orElseThrow();
     }
@@ -385,11 +403,19 @@ class ServeurUrneTest {
         return cible.traiterMessage(Message.newBuilder().setDemandeDepot(demande).build()).getReponseDepot();
     }
 
-    private static ReponsePublicationCle publier(String identifiant, String motDePasse, BigInteger part) {
+    /** Publie la part de {@code paire} avec sa preuve, comme le client du scrutateur. */
+    private static ReponsePublicationCle publier(String identifiant, String motDePasse, PaireDeCles paire) {
+        return publier(identifiant, motDePasse, paire.publique(), Parts.preuve(paire, identifiant));
+    }
+
+    private static ReponsePublicationCle publier(
+            String identifiant, String motDePasse, BigInteger part, PreuveSchnorr preuve) {
         DemandePublicationCle demande = DemandePublicationCle.newBuilder()
                 .setIdentifiant(identifiant)
                 .setMotDePasse(motDePasse)
                 .setPartPublique(ByteString.copyFrom(part.toByteArray()))
+                .setPreuveDefi(ByteString.copyFrom(preuve.defi().toByteArray()))
+                .setPreuveReponse(ByteString.copyFrom(preuve.reponse().toByteArray()))
                 .build();
         return serveur.traiterMessage(Message.newBuilder().setDemandePublicationCle(demande).build())
                 .getReponsePublicationCle();

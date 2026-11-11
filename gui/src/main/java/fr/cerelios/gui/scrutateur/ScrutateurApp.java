@@ -4,12 +4,15 @@ import com.google.protobuf.ByteString;
 import fr.cerelios.crypto.Elgamal;
 import fr.cerelios.crypto.Elgamal.PaireDeCles;
 import fr.cerelios.crypto.Groupe;
+import fr.cerelios.crypto.Preuves;
+import fr.cerelios.crypto.Preuves.PreuveSchnorr;
 import fr.cerelios.gui.ReferendumAffiche;
 import fr.cerelios.gui.Vues;
 import fr.cerelios.gui.commun.ChoixReferendumController;
 import fr.cerelios.gui.commun.EspaceApp;
 import fr.cerelios.gui.electeur.UrneClient;
 import fr.cerelios.protocole.ClientSocket;
+import fr.cerelios.protocole.Contextes;
 import fr.cerelios.protocole.messages.DemandePublicationCle;
 import fr.cerelios.protocole.messages.Message;
 import fr.cerelios.protocole.messages.ReponsePublicationCle;
@@ -87,10 +90,15 @@ public class ScrutateurApp extends EspaceApp {
         publier.setOnAction(e -> {
             publier.setDisable(true);
             PaireDeCles nouvelle = Elgamal.keyGen(Groupe.RFC_3526);
+            // Seules la part publique et la preuve partent : la clé secrète reste ici.
+            PreuveSchnorr preuve = Preuves.prouverConnaissance(
+                    Groupe.RFC_3526, nouvelle, Contextes.publicationPart(id));
             DemandePublicationCle demande = DemandePublicationCle.newBuilder()
                     .setIdentifiant(id)
                     .setMotDePasse(mdp)
                     .setPartPublique(ByteString.copyFrom(nouvelle.publique().toByteArray()))
+                    .setPreuveDefi(ByteString.copyFrom(preuve.defi().toByteArray()))
+                    .setPreuveReponse(ByteString.copyFrom(preuve.reponse().toByteArray()))
                     .build();
             Thread fil = new Thread(() -> {
                 String message;
