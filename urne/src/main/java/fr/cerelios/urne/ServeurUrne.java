@@ -121,6 +121,10 @@ public class ServeurUrne extends ServeurSocket {
             return reponse.setErreur(COMPTE_NON_AUTORISE).build();
         }
         for (Referundum r : organisateur.ouverts()) {
+            if (r.aEmarge(demande.getIdentifiant())) {
+                // Critère 1 d'US-07 : seuls les référendums auxquels il n'a pas encore participé.
+                continue;
+            }
             reponse.addReferendums(ReferendumOuvert.newBuilder()
                     .setId(r.id())
                     .setQuestion(r.question().intitule())

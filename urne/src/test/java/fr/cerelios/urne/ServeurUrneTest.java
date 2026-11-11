@@ -14,12 +14,14 @@ import fr.cerelios.crypto.Groupe;
 import fr.cerelios.protocole.messages.DemandeConnexion;
 import fr.cerelios.protocole.messages.DemandeDepot;
 import fr.cerelios.protocole.messages.DemandeLancement;
+import fr.cerelios.protocole.messages.DemandeListeReferendums;
 import fr.cerelios.protocole.messages.DemandePublicationCle;
 import fr.cerelios.protocole.messages.DemandeResultat;
 import fr.cerelios.protocole.messages.Message;
 import fr.cerelios.protocole.messages.ReponseConnexion;
 import fr.cerelios.protocole.messages.ReponseDepot;
 import fr.cerelios.protocole.messages.ReponseLancement;
+import fr.cerelios.protocole.messages.ReferendumOuvert;
 import fr.cerelios.protocole.messages.ReponsePublicationCle;
 import fr.cerelios.protocole.messages.ReponseResultat;
 import fr.cerelios.protocole.messages.RoleCompte;
@@ -57,6 +59,7 @@ class ServeurUrneTest {
         authentification = new Authentification();
         authentification.inscrire("carole", "s3cret", Set.of(Role.ELECTEUR, Role.SCRUTATEUR));
         authentification.inscrire("alice", "adm1n", Set.of(Role.ADMINISTRATEUR));
+        authentification.inscrire("bob", "b0b", Set.of(Role.ELECTEUR));
         organisateur = new Organisateur(GROUPE, (id, agregat) -> {});
         serveur = new ServeurUrne(0, authentification, organisateur);
     }
@@ -337,11 +340,37 @@ class ServeurUrneTest {
         return cible.traiterMessage(Message.newBuilder().setDemandeResultat(demande).build()).getReponseResultat();
     }
 
+    // Critère 1 d'US-07 : après son vote, l'électeur ne se voit plus proposer le référendum.
+    @Test
+    void unReferendumVoteNEstPlusProposeALElecteur() {
+        Referundum referundum = unReferendumOuvert();
+        assertTrue(referendumsProposes("bob", "b0b").contains(referundum.id()));
+
+        Chiffre bulletin = Elgamal.encrypt(GROUPE, referundum.cle(), 1);
+        assertTrue(deposer(serveur, "bob", "b0b", referundum.id(), bulletin).getAccepte());
+
+        assertFalse(referendumsProposes("bob", "b0b").contains(referundum.id()));
+        // Les autres le voient toujours.
+        assertTrue(referendumsProposes("carole", "s3cret").contains(referundum.id()));
+    }
+
     /** Lance un référendum par les vrais messages, puis le retrouve par son identifiant. */
     private static Referundum unReferendumOuvert() {
         publier("carole", "s3cret", Elgamal.keyGen(GROUPE).publique());
         ReponseLancement lancement = lancer("alice", "adm1n", DANS_UNE_HEURE, "carole");
         return organisateur.referundum(lancement.getIdReferendum()).orElseThrow();
+    }
+
+    /** Identifiants des référendums que l'urne propose à {@code identifiant}. */
+    private static List<String> referendumsProposes(String identifiant, String motDePasse) {
+        DemandeListeReferendums demande = DemandeListeReferendums.newBuilder()
+                .setIdentifiant(identifiant)
+                .setMotDePasse(motDePasse)
+                .build();
+        return serveur.traiterMessage(Message.newBuilder().setDemandeListeReferendums(demande).build())
+                .getReponseListeReferendums().getReferendumsList().stream()
+                .map(ReferendumOuvert::getId)
+                .toList();
     }
 
     private static ReponseDepot deposer(

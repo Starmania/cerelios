@@ -30,7 +30,6 @@ public final class UrneClient {
             throw new IOException("Ce référendum est une démonstration : il n'existe pas dans l'urne");
         }
         Chiffre bulletin = Elgamal.encrypt(GROUPE, ref.cle(), vote);
-        // DÉPÔT : noms de champs supposés, à aligner sur ton .proto
         DemandeDepot demande = DemandeDepot.newBuilder()
                 .setIdentifiant(id)
                 .setMotDePasse(mdp)

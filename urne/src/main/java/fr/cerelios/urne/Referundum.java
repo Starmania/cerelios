@@ -221,6 +221,11 @@ public class Referundum {
      * @throws IllegalArgumentException si le bulletin est hors du sous-groupe d'ordre q, ou si ce
      *     même chiffré est déjà dans l'urne
      */
+    /** Vrai si {@code identifiant} a déjà déposé un bulletin dans ce référendum. */
+    public synchronized boolean aEmarge(String identifiant) {
+        return emargement.contains(identifiant);
+    }
+
     public synchronized String deposer(String identifiant, Chiffre bulletin) {
         Objects.requireNonNull(identifiant, "identifiant");
         // Refusé dès la date de fin, même si la clôture n'a pas encore eu lieu.
