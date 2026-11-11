@@ -8,6 +8,7 @@ option java_multiple_files = true;
 import "connexion.proto";
 import "referendum.proto";
 import "resultat.proto";
+import "depouillement.proto";
 
 // Messages Tests (on modifira par la suite pour mettre ce qu'on veut)
 
@@ -33,5 +34,9 @@ message Message {
     ReponseListeReferendums reponse_liste_referendums = 12;
     DemandeResultat demande_resultat = 13;
     ReponseResultat reponse_resultat = 14;
+    DemandeAgregat demande_agregat = 15;
+    ReponseAgregat reponse_agregat = 16;
+    DemandeDechiffrement demande_dechiffrement = 17;
+    ReponseDechiffrement reponse_dechiffrement = 18;
   }
 }

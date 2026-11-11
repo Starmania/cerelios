@@ -1,8 +1,6 @@
 package fr.cerelios.gui.commun;
 
 import java.io.IOException;
-import java.util.Locale;
-import java.util.Map;
 import java.util.Objects;
 import java.util.function.BiConsumer;
 import java.util.function.Consumer;
@@ -39,28 +37,18 @@ import javafx.scene.layout.VBox;
  * incorrect.
  *
  * <p>
- * Si le serveur est injoignable, un mode local de secours (données de
- * démonstration)
- * applique les mêmes règles. Toute tentative refusée est journalisée.
+ * Seule l'urne authentifie : si elle est injoignable, la connexion est refusée.
+ * Un mode local de secours permettrait, en coupant le réseau, de contourner le
+ * blocage des comptes (US-02) et la vérification du certificat (US-28).
+ * Toute tentative refusée est journalisée.
  */
 public class ConnexionController {
 
     private static final Logger JOURNAL = Logger.getLogger(ConnexionController.class.getName());
     private static final double LARGEUR_CARTE = 380;
 
-    // Jeu de données local pour le mode secours
-    private static final Map<String, String> JEU_MDP_LOCAL = Map.of(
-            "electeur", "12345",
-            "scrutateur", "12345",
-            "admin", "12345");
-
-    private static final Map<String, RoleCompte> JEU_ROLE_LOCAL = Map.of(
-            "electeur", RoleCompte.ROLE_ELECTEUR,
-            "scrutateur", RoleCompte.ROLE_SCRUTATEUR,
-            "admin", RoleCompte.ROLE_ADMINISTRATEUR);
-
     private enum Resultat {
-        ACCEPTE, IDENTIFIANTS_INVALIDES, ROLE_REFUSE, BLOQUE, ERREUR_PROTOCOLE, CONNEXION_NON_SURE
+        ACCEPTE, IDENTIFIANTS_INVALIDES, ROLE_REFUSE, BLOQUE, ERREUR_PROTOCOLE, CONNEXION_NON_SURE, SERVEUR_INJOIGNABLE
     }
 
     private volatile long secondesBlocage;
@@ -129,7 +117,6 @@ public class ConnexionController {
         boutonValider.setDisable(true);
 
         Thread threadConnexion = new Thread(() -> {
-            boolean modeLocal = false;
             Resultat resultat;
 
             try {
@@ -142,9 +129,8 @@ public class ConnexionController {
                 JOURNAL.log(Level.SEVERE, "Connexion non sécurisée refusée", e);
                 resultat = Resultat.CONNEXION_NON_SURE;
             } catch (IOException e) {
-                JOURNAL.log(Level.WARNING, "Serveur injoignable ou muet, passage en mode local", e);
-                modeLocal = true;
-                resultat = verifierEnLocal(identifiant, motDePasse);
+                JOURNAL.log(Level.WARNING, "Serveur injoignable ou muet", e);
+                resultat = Resultat.SERVEUR_INJOIGNABLE;
             } catch (RuntimeException e) {
                 JOURNAL.log(Level.SEVERE, "Erreur inattendue lors de la connexion", e);
                 resultat = Resultat.ERREUR_PROTOCOLE;
@@ -152,18 +138,17 @@ public class ConnexionController {
 
             if (resultat != Resultat.ACCEPTE) {
                 JOURNAL.log(Level.WARNING,
-                        "Tentative de connexion refusée : identifiant={0}, espace={1}, motif={2}, mode={3}",
-                        new Object[] { identifiant, roleAttendu, resultat, modeLocal ? "local" : "serveur" });
+                        "Tentative de connexion refusée : identifiant={0}, espace={1}, motif={2}",
+                        new Object[] { identifiant, roleAttendu, resultat });
             }
 
             final Resultat finalResultat = resultat;
-            final boolean finalModeLocal = modeLocal;
 
             Platform.runLater(() -> {
                 if (finalResultat == Resultat.ACCEPTE) {
                     onConnect.accept(identifiant, motDePasse);
                 } else {
-                    afficherErreur(message(finalResultat, finalModeLocal));
+                    afficherErreur(message(finalResultat));
                 }
                 boutonValider.setDisable(false);
             });
@@ -201,22 +186,11 @@ public class ConnexionController {
                 : Resultat.ROLE_REFUSE;
     }
 
-    private Resultat verifierEnLocal(String identifiant, String motDePasse) {
-        String cle = identifiant.toLowerCase(Locale.ROOT);
-        String mdpAttendu = JEU_MDP_LOCAL.get(cle);
-        if (mdpAttendu == null || !mdpAttendu.equals(motDePasse)) {
-            return Resultat.IDENTIFIANTS_INVALIDES;
-        }
-        return JEU_ROLE_LOCAL.get(cle) == roleAttendu
-                ? Resultat.ACCEPTE
-                : Resultat.ROLE_REFUSE;
-    }
-
-    private String message(Resultat resultat, boolean modeLocal) {
-        String suffixe = modeLocal ? " " : "";
+    private String message(Resultat resultat) {
         return switch (resultat) {
-            case IDENTIFIANTS_INVALIDES -> "Identifiant ou mot de passe incorrect." + suffixe;
-            case ROLE_REFUSE -> "Ce compte n'a pas accès à cet espace." + suffixe;
+            case IDENTIFIANTS_INVALIDES -> "Identifiant ou mot de passe incorrect.";
+            case ROLE_REFUSE -> "Ce compte n'a pas accès à cet espace.";
+            case SERVEUR_INJOIGNABLE -> "Urne injoignable. Vérifiez qu'elle est lancée, puis réessayez.";
             case ERREUR_PROTOCOLE -> "Réponse inattendue du serveur. Réessayez plus tard.";
             case CONNEXION_NON_SURE -> "Connexion refusée : le certificat du serveur n'est pas reconnu.";
             case ACCEPTE -> "";

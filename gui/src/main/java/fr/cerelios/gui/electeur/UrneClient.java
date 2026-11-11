@@ -8,12 +8,14 @@ import fr.cerelios.gui.ReferendumAffiche;
 import fr.cerelios.protocole.ClientSocket;
 import fr.cerelios.protocole.messages.DemandeDepot;
 import fr.cerelios.protocole.messages.DemandeListeReferendums;
+import fr.cerelios.protocole.messages.DemandeResultat;
 import fr.cerelios.protocole.messages.Message;
+import fr.cerelios.protocole.messages.ReponseResultat;
 import java.io.IOException;
 import java.math.BigInteger;
 import java.util.List;
 
-/** Échanges de l'électeur avec l'urne. */
+/** Échanges de l'électeur avec l'urne : liste, vote et résultat. */
 public final class UrneClient {
 
     private static final Groupe GROUPE = Groupe.RFC_3526;
@@ -30,7 +32,6 @@ public final class UrneClient {
             throw new IOException("Ce référendum est une démonstration : il n'existe pas dans l'urne");
         }
         Chiffre bulletin = Elgamal.encrypt(GROUPE, ref.cle(), vote);
-        // DÉPÔT : noms de champs supposés, à aligner sur ton .proto
         DemandeDepot demande = DemandeDepot.newBuilder()
                 .setIdentifiant(id)
                 .setMotDePasse(mdp)
@@ -48,7 +49,7 @@ public final class UrneClient {
         return rep.getReponseDepot().getRecu();
     }
 
-    /** Référendums ouverts, avec leur clé publique. */
+    /** Référendums proposés au compte : ouverts, avec leur clé publique, ou clos. */
     public static List<ReferendumAffiche> lister(String id, String mdp) throws IOException {
         DemandeListeReferendums demande = DemandeListeReferendums.newBuilder()
                 .setIdentifiant(id)
@@ -67,7 +68,29 @@ public final class UrneClient {
                         r.getQuestion(),
                         r.getQuestion(),
                         List.copyOf(r.getReponsesList()),
-                        new BigInteger(1, r.getCle().toByteArray())))
+                        new BigInteger(1, r.getCle().toByteArray()),
+                        r.getClos()))
                 .toList();
+    }
+
+    /**
+     * Résultat publié du référendum {@code idReferendum}.
+     *
+     * @throws IOException si l'urne est injoignable ou si le résultat n'est pas disponible
+     */
+    public static ReponseResultat resultat(String id, String mdp, String idReferendum) throws IOException {
+        DemandeResultat demande = DemandeResultat.newBuilder()
+                .setIdentifiant(id)
+                .setMotDePasse(mdp)
+                .setIdReferendum(idReferendum)
+                .build();
+        Message rep = CLIENT.envoyer(Message.newBuilder().setDemandeResultat(demande).build());
+        if (!rep.hasReponseResultat()) {
+            throw new IOException("Réponse inattendue de l'urne");
+        }
+        if (!rep.getReponseResultat().getDisponible()) {
+            throw new IOException(rep.getReponseResultat().getErreur());
+        }
+        return rep.getReponseResultat();
     }
 }

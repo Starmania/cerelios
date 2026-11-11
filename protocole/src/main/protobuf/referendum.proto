@@ -12,6 +12,10 @@ message DemandePublicationCle {
   string identifiant = 1;
   string mot_de_passe = 2;
   bytes part_publique = 3;
+  // Preuve de Schnorr que le scrutateur connaît la clé secrète de cette part
+  // (contexte : Contextes.publicationPart). Sans preuve valide, la part est refusée.
+  bytes preuve_defi = 4;
+  bytes preuve_reponse = 5;
 }
 
 // Réponse de l'urne : erreur n'est renseignée que si la publication est refusée.
@@ -56,7 +60,8 @@ message ReponseDepot {
   string recu = 3;
 }
 
-// Liste des référendums ouverts, avec la clé publique pour chiffrer.
+// Liste des référendums ouverts, avec la clé publique pour chiffrer, et des référendums clos
+// qui concernent le demandeur.
 message DemandeListeReferendums {
   string identifiant = 1;
   string mot_de_passe = 2;
@@ -68,6 +73,9 @@ message ReferendumOuvert {
   // Deux réponses, codées 0 et 1 selon leur place.
   repeated string reponses = 3;
   bytes cle = 4;
+  // Clos : on n'y vote plus. L'électeur le voit une fois le résultat publié, le scrutateur
+  // désigné dès la clôture, pour le dépouiller.
+  bool clos = 5;
 }
 
 // erreur n'est renseignée que si la demande est refusée.

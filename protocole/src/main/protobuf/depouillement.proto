@@ -1,0 +1,49 @@
+syntax = "proto3";
+
+package cerelios;
+
+option java_package = "fr.cerelios.protocole.messages";
+option java_multiple_files = true;
+
+// Dépouillement d'un référendum clos par ses scrutateurs (US-25) : chacun lit l'agrégat publié,
+// calcule son déchiffrement partiel et le dépose avec sa preuve. Le résultat est publié dès que
+// tous les scrutateurs désignés ont déposé un déchiffrement partiel dont la preuve est valide.
+
+message DemandeAgregat {
+  string identifiant = 1;
+  string mot_de_passe = 2;
+  string id_referendum = 3;
+}
+
+// erreur n'est renseignée que si la demande est refusée (compte, référendum inconnu, pas encore clos).
+message ReponseAgregat {
+  bool disponible = 1;
+  string erreur = 2;
+  // L'agrégat publié à la clôture ; absent s'il n'y a eu aucun bulletin.
+  bytes u = 3;
+  bytes v = 4;
+  // Part publique du demandeur utilisée pour ce référendum : elle dit au scrutateur quelle part
+  // secrète déchiffre l'agrégat.
+  bytes part_publique = 5;
+  // Scrutateurs désignés, et ceux dont le déchiffrement partiel a été accepté.
+  repeated string scrutateurs = 6;
+  repeated string ont_dechiffre = 7;
+  bool resultat_publie = 8;
+}
+
+// Déchiffrement partiel d = u^x et sa preuve de Chaum-Pedersen (contexte : Contextes.dechiffrement).
+message DemandeDechiffrement {
+  string identifiant = 1;
+  string mot_de_passe = 2;
+  string id_referendum = 3;
+  bytes partiel = 4;
+  bytes preuve_defi = 5;
+  bytes preuve_reponse = 6;
+}
+
+// erreur n'est renseignée que si le déchiffrement partiel est refusé.
+message ReponseDechiffrement {
+  bool accepte = 1;
+  string erreur = 2;
+  bool resultat_publie = 3;
+}

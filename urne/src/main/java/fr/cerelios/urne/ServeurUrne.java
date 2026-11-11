@@ -2,8 +2,12 @@ package fr.cerelios.urne;
 
 import com.google.protobuf.ByteString;
 import fr.cerelios.crypto.Elgamal.Chiffre;
+import fr.cerelios.crypto.Preuves.PreuveDechiffrement;
+import fr.cerelios.crypto.Preuves.PreuveSchnorr;
 import fr.cerelios.protocole.ServeurSocket;
+import fr.cerelios.protocole.messages.DemandeAgregat;
 import fr.cerelios.protocole.messages.DemandeConnexion;
+import fr.cerelios.protocole.messages.DemandeDechiffrement;
 import fr.cerelios.protocole.messages.DemandeDepot;
 import fr.cerelios.protocole.messages.DemandeLancement;
 import fr.cerelios.protocole.messages.DemandeListeReferendums;
@@ -11,7 +15,9 @@ import fr.cerelios.protocole.messages.DemandePublicationCle;
 import fr.cerelios.protocole.messages.DemandeResultat;
 import fr.cerelios.protocole.messages.Message;
 import fr.cerelios.protocole.messages.ReferendumOuvert;
+import fr.cerelios.protocole.messages.ReponseAgregat;
 import fr.cerelios.protocole.messages.ReponseConnexion;
+import fr.cerelios.protocole.messages.ReponseDechiffrement;
 import fr.cerelios.protocole.messages.ReponseDepot;
 import fr.cerelios.protocole.messages.ReponseLancement;
 import fr.cerelios.protocole.messages.ReponseListeReferendums;
@@ -23,13 +29,14 @@ import fr.cerelios.urne.Referundum.Resultat;
 import java.math.BigInteger;
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
 /**
  * Serveur de l'urne : connexion, publication de clé, lancement, liste des
- * référendums et dépôt.
+ * référendums, dépôt, dépouillement par les scrutateurs et résultat.
  */
 public class ServeurUrne extends ServeurSocket {
 
@@ -61,6 +68,9 @@ public class ServeurUrne extends ServeurSocket {
                 reponse.setReponseListeReferendums(lister(requete.getDemandeListeReferendums()));
             case DEMANDE_DEPOT -> reponse.setReponseDepot(deposer(requete.getDemandeDepot()));
             case DEMANDE_RESULTAT -> reponse.setReponseResultat(consulter(requete.getDemandeResultat()));
+            case DEMANDE_AGREGAT -> reponse.setReponseAgregat(agregat(requete.getDemandeAgregat()));
+            case DEMANDE_DECHIFFREMENT ->
+                reponse.setReponseDechiffrement(dechiffrer(requete.getDemandeDechiffrement()));
             default -> {
                 return null;
             }
@@ -88,7 +98,10 @@ public class ServeurUrne extends ServeurSocket {
         }
         try {
             BigInteger part = new BigInteger(1, demande.getPartPublique().toByteArray());
-            organisateur.publierPart(demande.getIdentifiant(), part);
+            PreuveSchnorr preuve = new PreuveSchnorr(
+                    new BigInteger(1, demande.getPreuveDefi().toByteArray()),
+                    new BigInteger(1, demande.getPreuveReponse().toByteArray()));
+            organisateur.publierPart(demande.getIdentifiant(), part, preuve);
             return reponse.setAcceptee(true).build();
         } catch (IllegalArgumentException e) {
             return reponse.setErreur(e.getMessage()).build();
@@ -114,18 +127,33 @@ public class ServeurUrne extends ServeurSocket {
         }
     }
 
+    /**
+     * Référendums ouverts, pour voter, puis les référendums clos qui concernent le demandeur :
+     * l'électeur voit ceux dont le résultat est publié, le scrutateur ceux qu'il doit dépouiller.
+     */
     private ReponseListeReferendums lister(DemandeListeReferendums demande) {
         ReponseListeReferendums.Builder reponse = ReponseListeReferendums.newBuilder();
-        if (!aUnDesRoles(demande.getIdentifiant(), demande.getMotDePasse(),
-                Role.ELECTEUR, Role.SCRUTATEUR)) {
+        Optional<Set<Role>> roles = authentification.authentifier(demande.getIdentifiant(), demande.getMotDePasse())
+                .filter(r -> r.contains(Role.ELECTEUR) || r.contains(Role.SCRUTATEUR));
+        if (roles.isEmpty()) {
             return reponse.setErreur(COMPTE_NON_AUTORISE).build();
         }
-        for (Referundum r : organisateur.ouverts()) {
-            reponse.addReferendums(ReferendumOuvert.newBuilder()
-                    .setId(r.id())
-                    .setQuestion(r.question().intitule())
-                    .addAllReponses(r.question().reponses())
-                    .setCle(ByteString.copyFrom(r.cle().toByteArray())));
+        boolean electeur = roles.get().contains(Role.ELECTEUR);
+        boolean scrutateur = roles.get().contains(Role.SCRUTATEUR);
+        for (Referundum r : organisateur.tous()) {
+            boolean clos = r.verifFini();
+            // Critère 1 d'US-07 : un référendum ouvert n'est proposé que si l'on n'y a pas encore voté.
+            boolean visible = !clos && !r.aEmarge(demande.getIdentifiant())
+                    || clos && electeur && r.resultat().isPresent()
+                    || clos && scrutateur && organisateur.partsDesignees(r.id()).containsKey(demande.getIdentifiant());
+            if (visible) {
+                reponse.addReferendums(ReferendumOuvert.newBuilder()
+                        .setId(r.id())
+                        .setQuestion(r.question().intitule())
+                        .addAllReponses(r.question().reponses())
+                        .setCle(ByteString.copyFrom(r.cle().toByteArray()))
+                        .setClos(clos));
+            }
         }
         return reponse.build();
     }
@@ -153,7 +181,7 @@ public class ServeurUrne extends ServeurSocket {
 
     private ReponseResultat consulter(DemandeResultat demande) {
         ReponseResultat.Builder reponse = ReponseResultat.newBuilder();
-        if (!aLeRole(demande.getIdentifiant(), demande.getMotDePasse(), Role.ELECTEUR)) {
+        if (!aUnDesRoles(demande.getIdentifiant(), demande.getMotDePasse(), Role.ELECTEUR, Role.SCRUTATEUR)) {
             return reponse.setErreur(COMPTE_NON_AUTORISE).build();
         }
         Optional<Referundum> referundum = organisateur.referundum(demande.getIdReferendum());
@@ -177,6 +205,52 @@ public class ServeurUrne extends ServeurSocket {
                 .setMessage("« " + question.reponses().get(place) + " » obtient la majorité absolue."),
             () -> reponse.setMessage(AUCUNE_MAJORITE));
         return reponse.build();
+    }
+
+    /**
+     * Agrégat publié à la clôture, et où en est son dépouillement. Réservé aux scrutateurs désignés,
+     * qui y trouvent la part publique qu'ils ont utilisée pour ce référendum.
+     */
+    private ReponseAgregat agregat(DemandeAgregat demande) {
+        ReponseAgregat.Builder reponse = ReponseAgregat.newBuilder();
+        if (!aLeRole(demande.getIdentifiant(), demande.getMotDePasse(), Role.SCRUTATEUR)) {
+            return reponse.setErreur(COMPTE_NON_AUTORISE).build();
+        }
+        Optional<Referundum> referundum = organisateur.referundum(demande.getIdReferendum());
+        Map<String, BigInteger> designees = organisateur.partsDesignees(demande.getIdReferendum());
+        // Même réponse pour un référendum inconnu et un référendum d'autres scrutateurs.
+        if (referundum.isEmpty() || !designees.containsKey(demande.getIdentifiant())) {
+            return reponse.setErreur(REFERENDUM_INCONNU).build();
+        }
+        reponse.setPartPublique(ByteString.copyFrom(designees.get(demande.getIdentifiant()).toByteArray()))
+                .addAllScrutateurs(designees.keySet())
+                .addAllOntDechiffre(organisateur.ontDechiffre(demande.getIdReferendum()).stream().sorted().toList());
+        if (!referundum.get().verifFini()) {
+            return reponse.setErreur("Référendum en cours : l'agrégat sera publié à sa clôture").build();
+        }
+        referundum.get().agregat().ifPresent(a -> reponse
+                .setU(ByteString.copyFrom(a.u().toByteArray()))
+                .setV(ByteString.copyFrom(a.v().toByteArray())));
+        return reponse.setDisponible(true)
+                .setResultatPublie(referundum.get().resultat().isPresent())
+                .build();
+    }
+
+    private ReponseDechiffrement dechiffrer(DemandeDechiffrement demande) {
+        ReponseDechiffrement.Builder reponse = ReponseDechiffrement.newBuilder();
+        if (!aLeRole(demande.getIdentifiant(), demande.getMotDePasse(), Role.SCRUTATEUR)) {
+            return reponse.setErreur(COMPTE_NON_AUTORISE).build();
+        }
+        try {
+            PreuveDechiffrement preuve = new PreuveDechiffrement(
+                    new BigInteger(1, demande.getPreuveDefi().toByteArray()),
+                    new BigInteger(1, demande.getPreuveReponse().toByteArray()));
+            boolean publie = organisateur.deposerPartiel(demande.getIdReferendum(), demande.getIdentifiant(),
+                    new BigInteger(1, demande.getPartiel().toByteArray()), preuve);
+            return reponse.setAccepte(true).setResultatPublie(publie).build();
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return reponse.setErreur(e.getMessage()).build();
+        }
     }
 
     private boolean aLeRole(String identifiant, String motDePasse, Role role) {
