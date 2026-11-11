@@ -4,22 +4,14 @@ import java.math.BigInteger;
 import java.util.List;
 
 /**
- * Référendum tel qu'affiché à l'écran ; id et cle sont nuls pour un référendum
- * de démonstration.
+ * Référendum tel qu'affiché à l'écran. Un référendum clos ne se vote plus : l'électeur y consulte le
+ * résultat, le scrutateur le dépouille.
  */
 public record ReferendumAffiche(String id, String titre, String question,
-        List<String> reponses, BigInteger cle) {
-
-    /**
-     * Référendum de démonstration, sans id ni clé : il ne peut pas être voté auprès
-     * de l'urne.
-     */
-    public ReferendumAffiche(String titre, String question) {
-        this(null, titre, question, List.of("Non", "Oui"), null);
-    }
+        List<String> reponses, BigInteger cle, boolean clos) {
 
     @Override
     public String toString() {
-        return titre;
+        return clos ? titre + " (clos)" : titre;
     }
 }

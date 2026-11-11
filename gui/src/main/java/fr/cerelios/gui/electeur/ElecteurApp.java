@@ -6,6 +6,8 @@ import fr.cerelios.gui.ReferendumAffiche;
 import fr.cerelios.gui.Vues;
 import fr.cerelios.gui.commun.ChoixReferendumController;
 import fr.cerelios.gui.commun.EspaceApp;
+import fr.cerelios.gui.commun.ResultatController;
+import fr.cerelios.protocole.messages.ReponseResultat;
 import fr.cerelios.protocole.messages.RoleCompte;
 import javafx.concurrent.Task;
 import javafx.geometry.Insets;
@@ -13,7 +15,7 @@ import javafx.scene.control.Button;
 import javafx.scene.control.Label;
 import javafx.scene.layout.VBox;
 
-/** Application de l'électeur : choix du référendum, vote, puis reçu. */
+/** Application de l'électeur : choix du référendum, vote, puis reçu ; résultat une fois publié. */
 public class ElecteurApp extends EspaceApp {
 
     @Override
@@ -32,6 +34,10 @@ public class ElecteurApp extends EspaceApp {
     }
 
     private void afficherVote(ReferendumAffiche referendum) {
+        if (referendum.clos()) {
+            afficherResultat(referendum);
+            return;
+        }
         VoteController vote = new VoteController(
                 referendum,
                 this::afficherEspace,
@@ -74,6 +80,26 @@ public class ElecteurApp extends EspaceApp {
         VBox vue = new VBox(10, message, retour);
         vue.setPadding(new Insets(20));
         changerVue(Vues.avecEntete(vue));
+    }
+
+    /** Résultat d'un référendum clos (US-19), demandé à l'urne hors du fil JavaFX. */
+    private void afficherResultat(ReferendumAffiche referendum) {
+        final String id = identifiant();
+        final String mdp = motDePasse();
+        changerVue(Vues.avecEntete(new Label("Chargement du résultat…")));
+        Task<ReponseResultat> tache = new Task<>() {
+            @Override
+            protected ReponseResultat call() throws IOException {
+                return UrneClient.resultat(id, mdp, referendum.id());
+            }
+        };
+        tache.setOnSucceeded(e -> changerVue(Vues.avecEntete(
+                new ResultatController(tache.getValue(), this::afficherEspace).getVue())));
+        tache.setOnFailed(e -> changerVue(Vues.avecEntete(
+                ResultatController.indisponible(tache.getException(), this::afficherEspace))));
+        Thread fil = new Thread(tache, "resultat");
+        fil.setDaemon(true);
+        fil.start();
     }
 
     private void afficherRecu(String recu) {

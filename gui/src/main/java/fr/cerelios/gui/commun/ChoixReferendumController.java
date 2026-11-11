@@ -33,12 +33,6 @@ public class ChoixReferendumController {
 
     private static final Logger JOURNAL = Logger.getLogger(ChoixReferendumController.class.getName());
 
-    /**
-     * mettre à true pour tester l'affichage quand aucun référendum n'est en cours
-     * (démo).
-     */
-    private static final boolean TEST_LISTE_VIDE = false;
-
     private static final Duration PERIODE_RAFRAICHISSEMENT = Duration.seconds(3);
 
     private final String identifiant;
@@ -50,15 +44,6 @@ public class ChoixReferendumController {
     private boolean chargementEnCours;
     private VBox carte;
 
-    /**
-     * Liste de démonstration (espace scrutateur, en attendant son branchement sur
-     * l'urne).
-     */
-    public ChoixReferendumController(String identifiant, Runnable surDeconnexion,
-            Consumer<ReferendumAffiche> surChoix) {
-        this(identifiant, surDeconnexion, surChoix, ChoixReferendumController::referendumsDemo);
-    }
-
     /** Liste fournie par {@code chargeur}, appelé hors du fil JavaFX. */
     public ChoixReferendumController(String identifiant, Runnable surDeconnexion,
             Consumer<ReferendumAffiche> surChoix, Callable<List<ReferendumAffiche>> chargeur) {
@@ -69,7 +54,7 @@ public class ChoixReferendumController {
     }
 
     public Parent getVue() {
-        Label titre = new Label("Référendums en cours");
+        Label titre = new Label("Référendums");
         titre.getStyleClass().add("titre-page");
         Label connecte = new Label("Connecté en tant que " + identifiant);
         connecte.getStyleClass().add("sous-titre");
@@ -169,7 +154,7 @@ public class ChoixReferendumController {
         ReferendumAffiche selection = liste.getSelectionModel().getSelectedItem();
         String idSelection = selection == null ? null : selection.id();
 
-        vide.setText("Aucun référendum en cours.");
+        vide.setText("Aucun référendum pour le moment.");
         liste.setItems(FXCollections.observableArrayList(nouveaux));
 
         if (idSelection != null) {
@@ -178,16 +163,6 @@ public class ChoixReferendumController {
                     .findFirst()
                     .ifPresent(r -> liste.getSelectionModel().select(r));
         }
-    }
-
-    public static List<ReferendumAffiche> referendumsDemo() {
-        if (TEST_LISTE_VIDE) {
-            return List.of();
-        }
-        return List.of(
-                new ReferendumAffiche("Référendum 1", "Êtes-vous favorable à la question 1 ?"),
-                new ReferendumAffiche("Référendum 2", "Êtes-vous favorable à la question 2 ?"),
-                new ReferendumAffiche("Référendum 3", "Êtes-vous favorable à la question 3 ?"));
     }
 
     private void choisir() {
