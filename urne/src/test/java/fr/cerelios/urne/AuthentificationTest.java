@@ -194,4 +194,20 @@ class AuthentificationTest {
         horloge.avancer(Duration.ofMinutes(15));
         assertTrue(auth.authentifier("fantome", "bon").isPresent());
     }
+
+    @Test
+    void laTableDesEchecsNeGrossitPasSansLimite() {
+        HorlogeMobile horloge = new HorlogeMobile();
+        Authentification auth = new Authentification(horloge);
+        auth.inscrire("alice", "bon", ELECTEUR);
+
+        for (int i = 0; i < 10_050; i++) {
+            auth.authentifier("fantome" + i, "x");
+        }
+        // compte réel reste suivi et bloquable malgré la table pleine.
+        for (int i = 0; i < 3; i++) {
+            auth.authentifier("alice", "faux");
+        }
+        assertTrue(auth.authentifier("alice", "bon").isEmpty());
+    }
 }

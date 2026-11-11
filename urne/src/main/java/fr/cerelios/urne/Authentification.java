@@ -32,18 +32,29 @@ import org.jetbrains.annotations.TestOnly;
  */
 public class Authentification {
 
-    // Paramètres recommandés par l'OWASP pour PBKDF2-HMAC-SHA256.
+    // paramètres recommandés par l'OWASP pour PBKDF2-HMAC-SHA256.
     private static final int ITERATIONS = 600_000;
     private static final int OCTETS_SEL = 16;
     private static final int BITS_EMPREINTE = 256;
 
-    // US-02 : après 3 échecs consécutifs sur un identifiant, il est bloqué 15
-    // minutes.
     private static final int ECHECS_MAX = 3;
     private static final Duration BLOCAGE = Duration.ofMinutes(15);
+    // les nouveaux identifiants inconnus ne sont plus suivis (protection
+    // mémoire).
+    private static final int ECHECS_SUIVIS_MAX = 10_000;
 
     private static final SecureRandom ALEA = new SecureRandom();
     private static final Logger JOURNAL = Logger.getLogger(Authentification.class.getName());
+    // compte factice : le même coût PBKDF2 est payé pour un identifiant inconnu,
+    // afin que le temps
+    // de réponse ne dise pas si le compte existe.
+    private static final byte[] SEL_FACTICE = new byte[OCTETS_SEL];
+    private static final byte[] EMPREINTE_FACTICE;
+
+    static {
+        ALEA.nextBytes(SEL_FACTICE);
+        EMPREINTE_FACTICE = empreinte("mot de passe factice", SEL_FACTICE);
+    }
 
     private record Compte(byte[] sel, byte[] empreinte, Set<Role> roles) {
     }
@@ -118,13 +129,15 @@ public class Authentification {
         }
 
         Compte compte = comptes.get(identifiant);
-        // Comparaison en temps constant : la durée ne dit pas combien d'octets sont
-        // justes.
-        if (compte != null && MessageDigest.isEqual(compte.empreinte(), empreinte(motDePasse, compte.sel()))) {
+        // calcul PBKDF2, même pour un compte inconnu : durée identique dans
+        // les deux cas.
+        byte[] sel = compte != null ? compte.sel() : SEL_FACTICE;
+        byte[] attendue = compte != null ? compte.empreinte() : EMPREINTE_FACTICE;
+        boolean empreinteJuste = MessageDigest.isEqual(attendue, empreinte(motDePasse, sel));
+        if (compte != null && empreinteJuste) {
             echecs.remove(identifiant);
             return Optional.of(compte.roles());
         }
-
         boolean bloque = enregistrerEchec(identifiant, maintenant);
         JOURNAL.warning("Échec d'authentification pour l'identifiant " + sur
                 + (bloque ? " : identifiant bloqué " + BLOCAGE.toMinutes() + " minutes" : ""));
@@ -138,14 +151,26 @@ public class Authentification {
 
     /** Compte un échec ; renvoie vrai si l'identifiant devient bloqué. */
     private boolean enregistrerEchec(String identifiant, Instant maintenant) {
+        if (echecs.size() >= ECHECS_SUIVIS_MAX && !echecs.containsKey(identifiant)) {
+            purger(maintenant);
+            if (echecs.size() >= ECHECS_SUIVIS_MAX) {
+                if (!comptes.containsKey(identifiant)) {
+                    JOURNAL.warning("Table des échecs pleine : identifiant inconnu non suivi");
+                    return false;
+                }
+            }
+        }
         Echecs apres = echecs.compute(identifiant, (cle, e) -> {
-            // 15 minutes écoulées depuis le dernier échec (ou blocage terminé) : on repart
-            // de zéro.
             boolean perime = e == null || !maintenant.isBefore(e.dernier().plus(BLOCAGE));
             int nombre = (perime ? 0 : e.nombre()) + 1;
             return new Echecs(nombre, maintenant, nombre >= ECHECS_MAX ? maintenant.plus(BLOCAGE) : null);
         });
         return apres.bloqueJusqua() != null;
+    }
+
+    /** Supprime les entrées dont le délai est écoulé. */
+    private void purger(Instant maintenant) {
+        echecs.entrySet().removeIf(e -> !maintenant.isBefore(e.getValue().dernier().plus(BLOCAGE)));
     }
 
     private static byte[] empreinte(String motDePasse, byte[] sel) {
