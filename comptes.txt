@@ -1,6 +1,0 @@
-# identifiant:motdepasse:ROLE1,ROLE2
-# Rôles possibles : ELECTEUR, SCRUTATEUR, ADMINISTRATEUR
-electeur:12345:ELECTEUR
-scrutateur:12345:SCRUTATEUR
-admin:12345:ADMINISTRATEUR
-fafa:craneatamere:ELECTEUR
