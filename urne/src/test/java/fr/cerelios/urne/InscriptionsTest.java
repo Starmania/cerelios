@@ -109,4 +109,41 @@ class InscriptionsTest {
         byte[] contenu = java.nio.file.Files.readAllBytes(fichier);
         assertFalse(new String(contenu, java.nio.charset.StandardCharsets.ISO_8859_1).contains(motDePasse));
     }
+
+    @Test
+    void unNouveauMotDePasseRemplaceLAncienQuiCesseDeFonctionner() {
+        inscriptions.inscrire("alice", "alice@exemple.fr", Set.of(Role.ELECTEUR));
+        String ancien = boite.dernierMotDePasse("alice@exemple.fr");
+
+        assertTrue(inscriptions.nouveauMotDePasse("alice").envoye());
+
+        String nouveau = boite.dernierMotDePasse("alice@exemple.fr");
+        assertFalse(ancien.equals(nouveau));
+        assertTrue(authentification.authentifier("alice", ancien).isEmpty());
+        assertTrue(authentification.authentifier("alice", nouveau).isPresent());
+        assertThrows(IllegalArgumentException.class, () -> inscriptions.nouveauMotDePasse("inconnu"));
+    }
+
+    @Test
+    void siLeMailNePartPasLAdministrateurEstAvertiEtLeCompteNAPasDeMotDePasseValide() {
+        boite.enPanne = true;
+
+        Inscriptions.Envoi envoi = inscriptions.inscrire("alice", "alice@exemple.fr", Set.of(Role.ELECTEUR));
+
+        assertFalse(envoi.envoye());
+        assertTrue(envoi.erreur().contains("le compte n'a pas de mot de passe valide"), envoi.erreur());
+        assertFalse(authentification.compte("alice").orElseThrow().motDePasseValide());
+    }
+
+    @Test
+    void siLeNouveauMotDePasseNePartPasLAncienNeFonctionnePlusNonPlus() {
+        inscriptions.inscrire("alice", "alice@exemple.fr", Set.of(Role.ELECTEUR));
+        String ancien = boite.dernierMotDePasse("alice@exemple.fr");
+        boite.enPanne = true;
+
+        assertFalse(inscriptions.nouveauMotDePasse("alice").envoye());
+
+        assertTrue(authentification.authentifier("alice", ancien).isEmpty());
+        assertFalse(authentification.compte("alice").orElseThrow().motDePasseValide());
+    }
 }

@@ -54,6 +54,23 @@ public class Inscriptions {
     }
 
     /**
+     * Envoie un nouveau mot de passe au salarié {@code identifiant}, qui a perdu le sien. L'ancien
+     * cesse aussitôt de fonctionner, même si le mail ne part pas.
+     *
+     * @throws IllegalArgumentException si le compte n'existe pas
+     */
+    public Envoi nouveauMotDePasse(String identifiant) {
+        Authentification.CompteInscrit compte = authentification.compte(identifiant)
+                .orElseThrow(() -> new IllegalArgumentException("Compte inconnu : " + identifiant));
+        if (compte.adresse().isEmpty()) {
+            throw new IllegalArgumentException("Le compte " + identifiant + " n'a pas d'adresse mail");
+        }
+        authentification.retirerMotDePasse(identifiant);
+        JOURNAL.info("Nouveau mot de passe demandé pour le compte " + identifiant);
+        return envoyerUnMotDePasse(identifiant, compte.adresse());
+    }
+
+    /**
      * Au premier lancement, sans aucun compte, crée l'administrateur {@code identifiant} et envoie
      * son mot de passe à {@code adresse}. Si ce compte existe sans mot de passe valide, parce que le
      * mail n'était pas parti, un nouveau lui est envoyé. Sinon, ne fait rien.
