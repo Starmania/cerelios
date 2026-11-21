@@ -79,8 +79,7 @@ class ReferundumTest {
     }
 
     private static int depouiller(Chiffre agregat, int borne) throws DechiffrementImpossibleException {
-        BigInteger partiel = Elgamal.dechiffrementPartiel(GROUPE, agregat, CLES.secrete());
-        return Elgamal.decrypt(GROUPE, agregat, List.of(partiel), borne);
+        return Elgamal.decrypt(GROUPE, agregat, CLES.secrete(), borne);
     }
 
     @Test
@@ -496,7 +495,7 @@ class ReferundumTest {
         }
         horloge.regleHorloge(fin.plusNanos(1));
         Chiffre agregat = r.agregat().orElseThrow();
-        r.publierResultat(List.of(Elgamal.dechiffrementPartiel(GROUPE, agregat, CLES.secrete())));
+        r.publierResultat(depouiller(agregat, votes.length));
     }
 
     // Critère d'acceptation 1 d'US-19.
@@ -529,10 +528,20 @@ class ReferundumTest {
 
     @Test
     void leResultatNeSePublieQuApresLaClotureEtUneSeuleFois() throws DechiffrementImpossibleException {
-        assertThrows(IllegalStateException.class, () -> r.publierResultat(List.of()));
+        assertThrows(IllegalStateException.class, () -> r.publierResultat(0));
         cloreEtPublier(1);
 
-        assertThrows(IllegalStateException.class, () -> r.publierResultat(List.of()));
+        assertThrows(IllegalStateException.class, () -> r.publierResultat(0));
+    }
+
+    @Test
+    void unResultatQuiDepasseLeNombreDeBulletinsEstRefuse() {
+        r.deposer("alice", vote(1));
+        horloge.regleHorloge(fin.plusNanos(1));
+
+        assertThrows(IllegalArgumentException.class, () -> r.publierResultat(2));
+        assertThrows(IllegalArgumentException.class, () -> r.publierResultat(-1));
+        assertTrue(r.resultat().isEmpty());
     }
 
 }

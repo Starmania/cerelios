@@ -1,6 +1,5 @@
 package fr.cerelios.urne;
 
-import fr.cerelios.crypto.DechiffrementImpossibleException;
 import fr.cerelios.crypto.Elgamal;
 import fr.cerelios.crypto.Elgamal.Chiffre;
 import fr.cerelios.crypto.Groupe;
@@ -35,14 +34,14 @@ import org.jetbrains.annotations.TestOnly;
  * refuse un second dépôt.
  *
  * <p>À la clôture, la liste définitive des bulletins, mélangée, et leur agrégat sont publiés, et les
- * scrutateurs sont sollicités pour déchiffrer l'agrégat. Avant, l'agrégat n'existe pas : rien ne
+ * le scrutateur est sollicité pour déchiffrer l'agrégat. Avant, l'agrégat n'existe pas : rien ne
  * peut être déchiffré (attaque A9).
  */
 public class Referundum {
 
     /**
-     * Sollicités une seule fois, à la clôture, pour déchiffrer l'agrégat. Chaque référendum a sa
-     * propre clé : son identifiant dit aux scrutateurs quelle part secrète utiliser.
+     * Prévenu une seule fois, à la clôture, que l'agrégat est à déchiffrer. Chaque référendum a sa
+     * propre clé : son identifiant dit au scrutateur quelle clé secrète utiliser.
      */
     public interface Scrutateurs {
         void depouiller(String idReferendum, Chiffre agregat);
@@ -210,6 +209,11 @@ public class Referundum {
         return true;
     }
 
+    /** Vrai si {@code identifiant} a déjà déposé un bulletin dans ce référendum. */
+    public synchronized boolean aEmarge(String identifiant) {
+        return emargement.contains(identifiant);
+    }
+
     /**
      * Dépose le bulletin chiffré de l'électeur {@code identifiant}, l'émarge et renvoie son reçu :
      * l'empreinte du bulletin, qui ne révèle pas le vote. Sans reçu, le bulletin n'a pas été
@@ -221,11 +225,6 @@ public class Referundum {
      * @throws IllegalArgumentException si le bulletin est hors du sous-groupe d'ordre q, ou si ce
      *     même chiffré est déjà dans l'urne
      */
-    /** Vrai si {@code identifiant} a déjà déposé un bulletin dans ce référendum. */
-    public synchronized boolean aEmarge(String identifiant) {
-        return emargement.contains(identifiant);
-    }
-
     public synchronized String deposer(String identifiant, Chiffre bulletin) {
         Objects.requireNonNull(identifiant, "identifiant");
         // Refusé dès la date de fin, même si la clôture n'a pas encore eu lieu.
@@ -276,23 +275,31 @@ public class Referundum {
     }
 
     /**
-     * Déchiffre l'agrégat avec les déchiffrements partiels de tous les scrutateurs et publie le
-     * résultat. Les partiels doivent avoir été vérifiés avant : {@link Elgamal#decrypt} ne les
-     * vérifie pas.
+     * Publie le résultat : {@code voixReponse1} voix pour la réponse 1, les autres bulletins allant à
+     * la réponse 0. Le nombre vient du scrutateur, qui a déchiffré l'agrégat ; l'urne ne peut que
+     * vérifier qu'il ne dépasse pas le nombre de bulletins.
      *
      * @throws IllegalStateException si le référendum n'est pas clos ou si le résultat est déjà publié
-     * @throws DechiffrementImpossibleException s'il manque une part ou si une part est erronée
+     * @throws IllegalArgumentException si {@code voixReponse1} sort de [0, nombre de bulletins]
      */
-    public void publierResultat(List<BigInteger> partiels) throws DechiffrementImpossibleException {
+    public void publierResultat(int voixReponse1) {
         exigerClos();
         synchronized (this) {
             if (resultat != null) {
                 throw new IllegalStateException("Résultat déjà publié");
             }
             int total = bulletins.size();
-            int voixReponse1 = Elgamal.decrypt(groupe, agregat, partiels, total);
+            if (voixReponse1 < 0 || voixReponse1 > total) {
+                throw new IllegalArgumentException(
+                        "Résultat impossible : " + voixReponse1 + " voix pour " + total + " bulletin(s)");
+            }
             resultat = new Resultat(total, total - voixReponse1, voixReponse1);
         }
+    }
+
+    /** Nombre de bulletins reçus. */
+    public synchronized int nombreBulletins() {
+        return bulletins.size();
     }
 
     /** Résultat publié, vide tant qu'il ne l'est pas. */

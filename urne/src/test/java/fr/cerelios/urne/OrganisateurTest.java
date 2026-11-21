@@ -10,7 +10,6 @@ import fr.cerelios.crypto.Elgamal;
 import fr.cerelios.crypto.Elgamal.Chiffre;
 import fr.cerelios.crypto.Elgamal.PaireDeCles;
 import fr.cerelios.crypto.Groupe;
-import fr.cerelios.crypto.Preuves;
 import fr.cerelios.urne.Referundum.Question;
 import java.math.BigInteger;
 import java.time.Duration;
@@ -31,45 +30,42 @@ class OrganisateurTest {
 
     Organisateur organisateur = new Organisateur(GROUPE, (id, agregat) -> {});
 
-    private void publierUnePart(String scrutateur) {
-        Parts.publier(organisateur, scrutateur, Elgamal.keyGen(GROUPE));
+    private void publierUneCle(String scrutateur) {
+        organisateur.publierCle(scrutateur, Elgamal.keyGen(GROUPE).publique());
     }
 
-    // Critère d'acceptation 1 d'US-05 : le vote est ouvert et les scrutateurs désignés le dépouillent ensemble.
+    // Le vote est ouvert et le scrutateur désigné le dépouille.
     @Test
-    void uneFoisLesClesPublieesLeReferendumEstOuvertEtDepouillableParSesScrutateurs()
+    void uneFoisLaClePublieeLeReferendumEstOuvertEtDepouillableParSonScrutateur()
             throws DechiffrementImpossibleException {
         Map<String, CompletableFuture<Chiffre>> sollicitations = new ConcurrentHashMap<>();
         HorlogeControle horloge = new HorlogeControle(Instant.now());
         Organisateur avecDepouillement = new Organisateur(
                 GROUPE, (id, agregat) -> attente(sollicitations, id).complete(agregat), horloge);
         PaireDeCles carole = Elgamal.keyGen(GROUPE);
-        PaireDeCles david = Elgamal.keyGen(GROUPE);
-        Parts.publier(avecDepouillement, "carole", carole);
-        Parts.publier(avecDepouillement, "david", david);
+        avecDepouillement.publierCle("carole", carole.publique());
 
         Instant fin = horloge.instant().plusSeconds(60);
-        Referundum referundum = avecDepouillement.lancer(QUESTION, fin, Set.of("carole", "david"));
+        Referundum referundum = avecDepouillement.lancer(QUESTION, fin, "carole");
+        assertEquals(carole.publique(), referundum.cle());
         referundum.deposer("alice", Elgamal.encrypt(GROUPE, referundum.cle(), 1));
         horloge.regleHorloge(fin.plusSeconds(1));
         assertTrue(referundum.verifFini());
 
-        // Les scrutateurs sont sollicités avec l'identifiant du référendum clos, et lui seul.
+        // Le scrutateur est sollicité avec l'identifiant du référendum clos, et lui seul.
         assertEquals(Set.of(referundum.id()), sollicitations.keySet());
         Chiffre agregat = sollicitations.get(referundum.id()).getNow(null);
-        List<BigInteger> partiels = List.of(
-                Elgamal.dechiffrementPartiel(GROUPE, agregat, carole.secrete()),
-                Elgamal.dechiffrementPartiel(GROUPE, agregat, david.secrete()));
-        assertEquals(1, Elgamal.decrypt(GROUPE, agregat, partiels, 1));
+        assertEquals(1, Elgamal.decrypt(GROUPE, agregat, carole.secrete(), 1));
+        assertEquals(Optional.of("carole"), avecDepouillement.scrutateur(referundum.id()));
     }
 
     // Critère d'acceptation 2 d'US-05.
     @Test
     void chaqueReferendumASonIdentifiantEtSaPropreCle() {
-        publierUnePart("carole");
-        Referundum premier = organisateur.lancer(QUESTION, DANS_UNE_HEURE, Set.of("carole"));
-        publierUnePart("carole");
-        Referundum second = organisateur.lancer(QUESTION, DANS_UNE_HEURE, Set.of("carole"));
+        publierUneCle("carole");
+        Referundum premier = organisateur.lancer(QUESTION, DANS_UNE_HEURE, "carole");
+        publierUneCle("carole");
+        Referundum second = organisateur.lancer(QUESTION, DANS_UNE_HEURE, "carole");
 
         assertNotEquals(premier.id(), second.id());
         assertNotEquals(premier.empreinteCle(), second.empreinteCle());
@@ -78,23 +74,23 @@ class OrganisateurTest {
     }
 
     @Test
-    void unePartNeSertQuAUnSeulReferendum() {
-        publierUnePart("carole");
-        organisateur.lancer(QUESTION, DANS_UNE_HEURE, Set.of("carole"));
+    void uneCleNeSertQuAUnSeulReferendum() {
+        publierUneCle("carole");
+        organisateur.lancer(QUESTION, DANS_UNE_HEURE, "carole");
 
         assertThrows(
                 IllegalArgumentException.class,
-                () -> organisateur.lancer(QUESTION, DANS_UNE_HEURE, Set.of("carole")));
+                () -> organisateur.lancer(QUESTION, DANS_UNE_HEURE, "carole"));
     }
 
     // Critère d'acceptation 3 d'US-05.
     @Test
     void unScrutateurSansClePublieeFaitRefuserLeLancement() {
-        publierUnePart("carole");
+        publierUneCle("carole");
 
         IllegalArgumentException refus = assertThrows(
                 IllegalArgumentException.class,
-                () -> organisateur.lancer(QUESTION, DANS_UNE_HEURE, Set.of("carole", "david")));
+                () -> organisateur.lancer(QUESTION, DANS_UNE_HEURE, "david"));
 
         assertEquals("Clé non publiée par : david", refus.getMessage());
     }
@@ -103,19 +99,19 @@ class OrganisateurTest {
     void sansScrutateurLeLancementEstRefuse() {
         assertThrows(
                 IllegalArgumentException.class,
-                () -> organisateur.lancer(QUESTION, DANS_UNE_HEURE, Set.of()));
+                () -> organisateur.lancer(QUESTION, DANS_UNE_HEURE, " "));
     }
 
-    // Critère d'acceptation 4 d'US-05 : la saisie est redemandée, les parts restent disponibles.
+    // La saisie est redemandée, la clé reste disponible.
     @Test
     void apresUneDateDeFinRefuseeLaSaisiePeutEtreCorrigee() {
-        publierUnePart("carole");
+        publierUneCle("carole");
 
         assertThrows(
                 IllegalArgumentException.class,
-                () -> organisateur.lancer(QUESTION, Instant.now().minusSeconds(1), Set.of("carole")));
+                () -> organisateur.lancer(QUESTION, Instant.now().minusSeconds(1), "carole"));
 
-        Referundum referundum = organisateur.lancer(QUESTION, DANS_UNE_HEURE, Set.of("carole"));
+        Referundum referundum = organisateur.lancer(QUESTION, DANS_UNE_HEURE, "carole");
         assertTrue(organisateur.referundum(referundum.id()).isPresent());
     }
 
@@ -129,18 +125,18 @@ class OrganisateurTest {
                 new Organisateur(GROUPE, (id, agregat) -> attente(agregats, id).complete(agregat), horloge);
 
         PaireDeCles premiereCle = Elgamal.keyGen(GROUPE);
-        Parts.publier(plusieurs, "carole", premiereCle);
+        plusieurs.publierCle("carole", premiereCle.publique());
         Instant finPremier = horloge.instant().plusSeconds(60);
-        Referundum premier = plusieurs.lancer(QUESTION, finPremier, Set.of("carole"));
+        Referundum premier = plusieurs.lancer(QUESTION, finPremier, "carole");
         premier.deposer("alice", Elgamal.encrypt(GROUPE, premier.cle(), 1));
         horloge.regleHorloge(finPremier.plusSeconds(1));
         assertTrue(premier.verifFini());
         Chiffre agregatPremier = attente(agregats, premier.id()).getNow(null);
 
         PaireDeCles secondeCle = Elgamal.keyGen(GROUPE);
-        Parts.publier(plusieurs, "carole", secondeCle);
+        plusieurs.publierCle("carole", secondeCle.publique());
         Instant finSecond = horloge.instant().plusSeconds(60);
-        Referundum second = plusieurs.lancer(QUESTION, finSecond, Set.of("carole"));
+        Referundum second = plusieurs.lancer(QUESTION, finSecond, "carole");
         // Alice a voté au premier référendum, pas au second : son émargement ne la bloque pas.
         second.deposer("alice", Elgamal.encrypt(GROUPE, second.cle(), 0));
         second.deposer("bob", Elgamal.encrypt(GROUPE, second.cle(), 0));
@@ -154,38 +150,47 @@ class OrganisateurTest {
         assertEquals(2, second.bulletins().size());
         assertEquals(1, depouiller(agregatPremier, premiereCle, 1));
         assertEquals(0, depouiller(agregatSecond, secondeCle, 2));
-        // Chaque référendum a sa clé : la part du second ne déchiffre pas le premier.
+        // Chaque référendum a sa clé : celle du second ne déchiffre pas le premier.
         assertThrows(DechiffrementImpossibleException.class, () -> depouiller(agregatPremier, secondeCle, 1));
-        assertEquals(Map.of("carole", premiereCle.publique()), plusieurs.partsDesignees(premier.id()));
-        assertEquals(Map.of("carole", secondeCle.publique()), plusieurs.partsDesignees(second.id()));
+        assertEquals(premiereCle.publique(), premier.cle());
+        assertEquals(secondeCle.publique(), second.cle());
     }
 
     @Test
-    void unePartInvalideEstRefusee() {
-        assertThrows(IllegalArgumentException.class, () ->
-                organisateur.publierPart("carole", BigInteger.ONE, Parts.preuve(Elgamal.keyGen(GROUPE), "carole")));
-    }
-
-    // Critère d'acceptation 2 d'US-03 : l'urne refuse une clé sans preuve valide.
-    @Test
-    void unePartSansPreuveDeSaCleSecreteEstRefusee() {
-        PaireDeCles carole = Elgamal.keyGen(GROUPE);
-        // Preuve faite avec une autre clé secrète : carole ne prouve pas connaître celle de sa part.
-        Preuves.PreuveSchnorr preuveDUneAutreCle = Parts.preuve(Elgamal.keyGen(GROUPE), "carole");
-
-        IllegalArgumentException refus = assertThrows(IllegalArgumentException.class,
-                () -> organisateur.publierPart("carole", carole.publique(), preuveDUneAutreCle));
-        assertEquals("Preuve de connaissance de la clé secrète invalide", refus.getMessage());
+    void uneCleInvalideEstRefusee() {
+        assertThrows(IllegalArgumentException.class, () -> organisateur.publierCle("carole", BigInteger.ONE));
         assertThrows(IllegalArgumentException.class,
-                () -> organisateur.lancer(QUESTION, DANS_UNE_HEURE, Set.of("carole")));
+                () -> organisateur.publierCle("carole", GROUPE.p().subtract(BigInteger.ONE)));
+        assertThrows(IllegalArgumentException.class, () -> organisateur.lancer(QUESTION, DANS_UNE_HEURE, "carole"));
+    }
+
+    // La clé est publiée sans preuve de connaissance.
+    @Test
+    void uneCleEstAccepteeSansPreuve() {
+        organisateur.publierCle("carole", Elgamal.keyGen(GROUPE).publique());
+
+        assertTrue(organisateur.aUneClePubliee("carole"));
     }
 
     @Test
-    void unePreuveFaitePourUnAutreScrutateurEstRefusee() {
-        PaireDeCles part = Elgamal.keyGen(GROUPE);
+    void leResultatNEstAccepteQueDuScrutateurDuReferendumClos() {
+        HorlogeControle horloge = new HorlogeControle(Instant.now());
+        Organisateur avecHorloge = new Organisateur(GROUPE, (id, agregat) -> {}, horloge);
+        avecHorloge.publierCle("carole", Elgamal.keyGen(GROUPE).publique());
+        Instant fin = horloge.instant().plusSeconds(60);
+        Referundum referundum = avecHorloge.lancer(QUESTION, fin, "carole");
+        referundum.deposer("alice", Elgamal.encrypt(GROUPE, referundum.cle(), 1));
 
-        assertThrows(IllegalArgumentException.class,
-                () -> organisateur.publierPart("carole", part.publique(), Parts.preuve(part, "david")));
+        assertThrows(IllegalStateException.class, () -> avecHorloge.publierResultat(referundum.id(), "carole", 1));
+        horloge.regleHorloge(fin.plusSeconds(1));
+        assertThrows(IllegalArgumentException.class, () -> avecHorloge.publierResultat(referundum.id(), "david", 1));
+        assertThrows(IllegalArgumentException.class, () -> avecHorloge.publierResultat("inconnu", "carole", 1));
+        assertThrows(IllegalArgumentException.class, () -> avecHorloge.publierResultat(referundum.id(), "carole", 2));
+
+        avecHorloge.publierResultat(referundum.id(), "carole", 1);
+
+        assertEquals(Optional.of(new Referundum.Resultat(1, 0, 1)), referundum.resultat());
+        assertThrows(IllegalStateException.class, () -> avecHorloge.publierResultat(referundum.id(), "carole", 0));
     }
 
     private static CompletableFuture<Chiffre> attente(Map<String, CompletableFuture<Chiffre>> agregats, String id) {
@@ -193,7 +198,6 @@ class OrganisateurTest {
     }
 
     private static int depouiller(Chiffre agregat, PaireDeCles cle, int borne) throws DechiffrementImpossibleException {
-        BigInteger partiel = Elgamal.dechiffrementPartiel(GROUPE, agregat, cle.secrete());
-        return Elgamal.decrypt(GROUPE, agregat, List.of(partiel), borne);
+        return Elgamal.decrypt(GROUPE, agregat, cle.secrete(), borne);
     }
 }
