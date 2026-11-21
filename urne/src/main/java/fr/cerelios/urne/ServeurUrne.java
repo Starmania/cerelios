@@ -14,6 +14,7 @@ import fr.cerelios.protocole.messages.DemandeInscription;
 import fr.cerelios.protocole.messages.DemandeListeComptes;
 import fr.cerelios.protocole.messages.DemandeLancement;
 import fr.cerelios.protocole.messages.DemandeListeReferendums;
+import fr.cerelios.protocole.messages.DemandeNouveauMotDePasse;
 import fr.cerelios.protocole.messages.DemandePublicationCle;
 import fr.cerelios.protocole.messages.DemandeResultat;
 import fr.cerelios.protocole.messages.Message;
@@ -26,6 +27,7 @@ import fr.cerelios.protocole.messages.ReponseInscription;
 import fr.cerelios.protocole.messages.ReponseListeComptes;
 import fr.cerelios.protocole.messages.ReponseLancement;
 import fr.cerelios.protocole.messages.ReponseListeReferendums;
+import fr.cerelios.protocole.messages.ReponseNouveauMotDePasse;
 import fr.cerelios.protocole.messages.ReponsePublicationCle;
 import fr.cerelios.protocole.messages.ReponseResultat;
 import fr.cerelios.protocole.messages.RoleCompte;
@@ -90,6 +92,8 @@ public class ServeurUrne extends ServeurSocket {
             case DEMANDE_INSCRIPTION -> reponse.setReponseInscription(inscrire(requete.getDemandeInscription()));
             case DEMANDE_LISTE_COMPTES ->
                 reponse.setReponseListeComptes(listerComptes(requete.getDemandeListeComptes()));
+            case DEMANDE_NOUVEAU_MOT_DE_PASSE ->
+                reponse.setReponseNouveauMotDePasse(renouveler(requete.getDemandeNouveauMotDePasse()));
             default -> {
                 return null;
             }
@@ -293,6 +297,22 @@ public class ServeurUrne extends ServeurSocket {
                     .setAvertissement(envoi.erreur())
                     .build();
         } catch (IllegalArgumentException e) {
+            return reponse.setErreur(e.getMessage()).build();
+        }
+    }
+
+    private ReponseNouveauMotDePasse renouveler(DemandeNouveauMotDePasse demande) {
+        ReponseNouveauMotDePasse.Builder reponse = ReponseNouveauMotDePasse.newBuilder();
+        if (!aLeRole(demande.getIdentifiant(), demande.getMotDePasse(), Role.ADMINISTRATEUR)) {
+            return reponse.setErreur(COMPTE_NON_AUTORISE).build();
+        }
+        if (inscriptions == null) {
+            return reponse.setErreur("Envoi impossible : l'urne n'a pas de serveur de mail").build();
+        }
+        try {
+            Inscriptions.Envoi envoi = inscriptions.nouveauMotDePasse(demande.getCompte());
+            return reponse.setEnvoye(envoi.envoye()).setErreur(envoi.erreur()).build();
+        } catch (IllegalArgumentException | IllegalStateException e) {
             return reponse.setErreur(e.getMessage()).build();
         }
     }

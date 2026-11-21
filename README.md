@@ -31,6 +31,7 @@ export CERELIOS_SMTP_MDP='mot de passe du compte SMTP'
 
 - Les comptes sont gardés dans `donnees/comptes.db` (SQLite) : identifiant, adresse mail, rôles, sel et empreinte PBKDF2 du mot de passe, jamais le mot de passe.
 - Au premier lancement, la base est vide : l'urne crée le compte `admin` et envoie son mot de passe à l'adresse `cerelios.admin.mail`. L'administrateur inscrit ensuite les salariés depuis son application ; chacun reçoit par mail un mot de passe tiré par l'urne.
+- Pourquoi un mot de passe tiré par l'urne et envoyé une fois, plutôt qu'un code à chaque connexion : voir [docs/mot-de-passe.md](docs/mot-de-passe.md). Un salarié qui a perdu son mot de passe en reçoit un nouveau à la demande de l'administrateur ; l'ancien cesse aussitôt de fonctionner.
 - Le mot de passe SMTP est lu dans la variable d'environnement `CERELIOS_SMTP_MDP`, pour ne pas apparaître dans la liste des processus. L'envoi exige TLS (STARTTLS) ; `-Dcerelios.smtp.tls=false` le désactive, pour un serveur de test local seulement.
 - Pour une démonstration sans vrai serveur de mail : `docker run -p 1025:1025 -p 8025:8025 axllent/mailpit`, puis `-Dcerelios.smtp.hote=localhost -Dcerelios.smtp.port=1025 -Dcerelios.smtp.tls=false`. Les mails se lisent sur http://localhost:8025.
 

@@ -44,3 +44,17 @@ message ReponseListeComptes {
   repeated CompteInscrit comptes = 1;
   string erreur = 2;
 }
+
+// Nouveau mot de passe pour un salarié qui a perdu le sien : l'ancien cesse aussitôt de fonctionner,
+// et le nouveau lui est envoyé par mail.
+message DemandeNouveauMotDePasse {
+  string identifiant = 1;
+  string mot_de_passe = 2;
+  string compte = 3;
+}
+
+// erreur n'est renseignée que si la demande est refusée ou si le mail n'est pas parti.
+message ReponseNouveauMotDePasse {
+  bool envoye = 1;
+  string erreur = 2;
+}
