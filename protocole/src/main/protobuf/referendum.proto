@@ -7,15 +7,14 @@ option java_multiple_files = true;
 
 // L'urne ne garde pas de session : l'identifiant et le mot de passe accompagnent chaque demande.
 
-// Part publique de la clé d'un scrutateur, pour le prochain référendum qui le désigne.
+// Clé publique d'un scrutateur, pour le prochain référendum qui le désigne. Elle devient la clé
+// de ce référendum.
 message DemandePublicationCle {
   string identifiant = 1;
   string mot_de_passe = 2;
-  bytes part_publique = 3;
-  // Preuve de Schnorr que le scrutateur connaît la clé secrète de cette part
-  // (contexte : Contextes.publicationPart). Sans preuve valide, la part est refusée.
-  bytes preuve_defi = 4;
-  bytes preuve_reponse = 5;
+  bytes cle_publique = 3;
+  // Preuve de Schnorr, retirée de la version de base.
+  reserved 4, 5;
 }
 
 // Réponse de l'urne : erreur n'est renseignée que si la publication est refusée.
@@ -33,7 +32,10 @@ message DemandeLancement {
   repeated string reponses = 4;
   // En secondes depuis le 1er janvier 1970 UTC.
   int64 date_fin = 5;
-  repeated string scrutateurs = 6;
+  // Plusieurs scrutateurs, retirés de la version de base.
+  reserved 6;
+  // Le scrutateur qui déchiffrera le résultat ; sa clé publiée devient la clé du référendum.
+  string scrutateur = 7;
 }
 
 // Réponse de l'urne : l'identifiant et l'empreinte de la clé si le lancement est accepté, l'erreur sinon.

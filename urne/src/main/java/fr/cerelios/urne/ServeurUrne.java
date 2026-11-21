@@ -2,8 +2,6 @@ package fr.cerelios.urne;
 
 import com.google.protobuf.ByteString;
 import fr.cerelios.crypto.Elgamal.Chiffre;
-import fr.cerelios.crypto.Preuves.PreuveDechiffrement;
-import fr.cerelios.crypto.Preuves.PreuveSchnorr;
 import fr.cerelios.protocole.ServeurSocket;
 import fr.cerelios.protocole.messages.DemandeAgregat;
 import fr.cerelios.protocole.messages.DemandeConnexion;
@@ -29,14 +27,13 @@ import fr.cerelios.urne.Referundum.Resultat;
 import java.math.BigInteger;
 import java.time.Instant;
 import java.util.Arrays;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
 /**
  * Serveur de l'urne : connexion, publication de clé, lancement, liste des
- * référendums, dépôt, dépouillement par les scrutateurs et résultat.
+ * référendums, dépôt, dépouillement par le scrutateur et résultat.
  */
 public class ServeurUrne extends ServeurSocket {
 
@@ -97,11 +94,7 @@ public class ServeurUrne extends ServeurSocket {
             return reponse.setErreur(COMPTE_NON_AUTORISE).build();
         }
         try {
-            BigInteger part = new BigInteger(1, demande.getPartPublique().toByteArray());
-            PreuveSchnorr preuve = new PreuveSchnorr(
-                    new BigInteger(1, demande.getPreuveDefi().toByteArray()),
-                    new BigInteger(1, demande.getPreuveReponse().toByteArray()));
-            organisateur.publierPart(demande.getIdentifiant(), part, preuve);
+            organisateur.publierCle(demande.getIdentifiant(), new BigInteger(1, demande.getClePublique().toByteArray()));
             return reponse.setAcceptee(true).build();
         } catch (IllegalArgumentException e) {
             return reponse.setErreur(e.getMessage()).build();
@@ -117,7 +110,7 @@ public class ServeurUrne extends ServeurSocket {
             Referundum referundum = organisateur.lancer(
                     new Question(demande.getQuestion(), demande.getReponsesList()),
                     Instant.ofEpochSecond(demande.getDateFin()),
-                    Set.copyOf(demande.getScrutateursList()));
+                    demande.getScrutateur());
             return reponse.setAccepte(true)
                     .setIdReferendum(referundum.id())
                     .setEmpreinteCle(referundum.empreinteCle())
@@ -145,7 +138,7 @@ public class ServeurUrne extends ServeurSocket {
             // Critère 1 d'US-07 : un référendum ouvert n'est proposé que si l'on n'y a pas encore voté.
             boolean visible = !clos && !r.aEmarge(demande.getIdentifiant())
                     || clos && electeur && r.resultat().isPresent()
-                    || clos && scrutateur && organisateur.partsDesignees(r.id()).containsKey(demande.getIdentifiant());
+                    || clos && scrutateur && organisateur.scrutateur(r.id()).filter(demande.getIdentifiant()::equals).isPresent();
             if (visible) {
                 reponse.addReferendums(ReferendumOuvert.newBuilder()
                         .setId(r.id())
@@ -208,8 +201,8 @@ public class ServeurUrne extends ServeurSocket {
     }
 
     /**
-     * Agrégat publié à la clôture, et où en est son dépouillement. Réservé aux scrutateurs désignés,
-     * qui y trouvent la part publique qu'ils ont utilisée pour ce référendum.
+     * Agrégat publié à la clôture, et où en est son dépouillement. Réservé au scrutateur désigné, qui
+     * y trouve la clé publique du référendum.
      */
     private ReponseAgregat agregat(DemandeAgregat demande) {
         ReponseAgregat.Builder reponse = ReponseAgregat.newBuilder();
@@ -217,14 +210,14 @@ public class ServeurUrne extends ServeurSocket {
             return reponse.setErreur(COMPTE_NON_AUTORISE).build();
         }
         Optional<Referundum> referundum = organisateur.referundum(demande.getIdReferendum());
-        Map<String, BigInteger> designees = organisateur.partsDesignees(demande.getIdReferendum());
-        // Même réponse pour un référendum inconnu et un référendum d'autres scrutateurs.
-        if (referundum.isEmpty() || !designees.containsKey(demande.getIdentifiant())) {
+        boolean designe = organisateur.scrutateur(demande.getIdReferendum())
+                .filter(demande.getIdentifiant()::equals)
+                .isPresent();
+        // Même réponse pour un référendum inconnu et un référendum d'un autre scrutateur.
+        if (referundum.isEmpty() || !designe) {
             return reponse.setErreur(REFERENDUM_INCONNU).build();
         }
-        reponse.setPartPublique(ByteString.copyFrom(designees.get(demande.getIdentifiant()).toByteArray()))
-                .addAllScrutateurs(designees.keySet())
-                .addAllOntDechiffre(organisateur.ontDechiffre(demande.getIdReferendum()).stream().sorted().toList());
+        reponse.setClePublique(ByteString.copyFrom(referundum.get().cle().toByteArray()));
         if (!referundum.get().verifFini()) {
             return reponse.setErreur("Référendum en cours : l'agrégat sera publié à sa clôture").build();
         }
@@ -232,6 +225,7 @@ public class ServeurUrne extends ServeurSocket {
                 .setU(ByteString.copyFrom(a.u().toByteArray()))
                 .setV(ByteString.copyFrom(a.v().toByteArray())));
         return reponse.setDisponible(true)
+                .setNombreBulletins(referundum.get().nombreBulletins())
                 .setResultatPublie(referundum.get().resultat().isPresent())
                 .build();
     }
@@ -242,12 +236,9 @@ public class ServeurUrne extends ServeurSocket {
             return reponse.setErreur(COMPTE_NON_AUTORISE).build();
         }
         try {
-            PreuveDechiffrement preuve = new PreuveDechiffrement(
-                    new BigInteger(1, demande.getPreuveDefi().toByteArray()),
-                    new BigInteger(1, demande.getPreuveReponse().toByteArray()));
-            boolean publie = organisateur.deposerPartiel(demande.getIdReferendum(), demande.getIdentifiant(),
-                    new BigInteger(1, demande.getPartiel().toByteArray()), preuve);
-            return reponse.setAccepte(true).setResultatPublie(publie).build();
+            organisateur.publierResultat(
+                    demande.getIdReferendum(), demande.getIdentifiant(), demande.getVoixReponse1());
+            return reponse.setAccepte(true).setResultatPublie(true).build();
         } catch (IllegalArgumentException | IllegalStateException e) {
             return reponse.setErreur(e.getMessage()).build();
         }

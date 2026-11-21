@@ -2,8 +2,6 @@ package fr.cerelios.gui.administrateur;
 
 import java.io.IOException;
 import java.time.Instant;
-import java.util.Arrays;
-import java.util.List;
 import java.util.logging.Level;
 import java.util.logging.Logger;
 
@@ -24,7 +22,7 @@ import javafx.scene.layout.VBox;
 
 /**
  * Écran de l'administrateur : lance un référendum (question, deux réponses,
- * durée, scrutateurs).
+ * durée, scrutateur).
  * L'urne ne gardant pas de session, le mot de passe est redemandé à chaque
  * lancement ; il n'est
  * jamais conservé ni journalisé.
@@ -41,7 +39,7 @@ public class AdminController {
     private final TextField champReponse1 = new TextField("Non");
     private final TextField champReponse2 = new TextField("Oui");
     private final TextField champDuree = new TextField("60");
-    private final TextField champScrutateurs = new TextField("scrutateur");
+    private final TextField champScrutateur = new TextField("scrutateur");
     private final Label retour = new Label();
     private final Button boutonLancer = new Button("Lancer le référendum");
 
@@ -60,7 +58,7 @@ public class AdminController {
         connecte.getStyleClass().add("sous-titre");
 
         champQuestion.setPromptText("Ex. : Êtes-vous favorable à … ?");
-        champScrutateurs.setPromptText("Identifiants séparés par des virgules");
+        champScrutateur.setPromptText("Identifiant du scrutateur");
 
         HBox reponses = new HBox(10, champReponse1, champReponse2);
         HBox.setHgrow(champReponse1, javafx.scene.layout.Priority.ALWAYS);
@@ -86,7 +84,7 @@ public class AdminController {
                 champ("Question", champQuestion),
                 champ("Réponses (codées 0 et 1)", reponses),
                 champ("Durée (minutes)", champDuree),
-                champ("Scrutateurs désignés", champScrutateurs),
+                champ("Scrutateur désigné", champScrutateur),
                 retour,
                 boutons);
         carte.getStyleClass().add("carte");
@@ -108,18 +106,14 @@ public class AdminController {
         String question = champQuestion.getText().trim();
         String reponse1 = champReponse1.getText().trim();
         String reponse2 = champReponse2.getText().trim();
-        List<String> scrutateurs = Arrays.stream(champScrutateurs.getText().split(","))
-                .map(String::trim)
-                .filter(s -> !s.isEmpty())
-                .distinct()
-                .toList();
+        String scrutateur = champScrutateur.getText().trim();
 
         if (question.isEmpty() || reponse1.isEmpty() || reponse2.isEmpty()) {
             afficherErreur("Veuillez remplir la question et les deux réponses.");
             return;
         }
-        if (scrutateurs.isEmpty()) {
-            afficherErreur("Il faut au moins un scrutateur.");
+        if (scrutateur.isEmpty()) {
+            afficherErreur("Il faut un scrutateur.");
             return;
         }
         long minutes;
@@ -140,7 +134,7 @@ public class AdminController {
                 .addReponses(reponse1)
                 .addReponses(reponse2)
                 .setDateFin(Instant.now().plusSeconds(minutes * 60).getEpochSecond())
-                .addAllScrutateurs(scrutateurs)
+                .setScrutateur(scrutateur)
                 .build();
         Message requete = Message.newBuilder().setDemandeLancement(demande).build();
 

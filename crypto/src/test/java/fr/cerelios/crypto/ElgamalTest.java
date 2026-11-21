@@ -27,44 +27,6 @@ class ElgamalTest {
     }
 
     @Test
-    void lesPartsPubliquesSeCombinentEnUneSeuleCle() {
-        PaireDeCles a = Elgamal.keyGen(GROUPE);
-        PaireDeCles b = Elgamal.keyGen(GROUPE);
-
-        assertTrue(a.secrete().signum() > 0 && a.secrete().compareTo(GROUPE.q()) < 0);
-
-        BigInteger cleElection = Elgamal.combineCles(GROUPE, List.of(a.publique(), b.publique()));
-        BigInteger secretComplet = a.secrete().add(b.secrete()).mod(GROUPE.q());
-        assertEquals(GROUPE.g().modPow(secretComplet, GROUPE.p()), cleElection);
-    }
-
-    @Test
-    void combineClesRefuseUnePartOuUneCleInvalide() {
-        BigInteger y = Elgamal.keyGen(GROUPE).publique();
-
-        assertThrows(IllegalArgumentException.class, () -> Elgamal.combineCles(GROUPE, List.of()));
-        assertThrows(
-                IllegalArgumentException.class,
-                () -> Elgamal.combineCles(GROUPE, List.of(y, BigInteger.ONE)));
-        assertThrows(
-                IllegalArgumentException.class,
-                () -> Elgamal.combineCles(GROUPE, List.of(y, GROUPE.p().subtract(BigInteger.ONE))));
-        // L'inverse de la part d'un autre scrutateur ramènerait la clé à 1.
-        assertThrows(
-                IllegalArgumentException.class,
-                () -> Elgamal.combineCles(GROUPE, List.of(y, y.modInverse(GROUPE.p()))));
-    }
-
-    @Test
-    void combineClesRejetteUnParametreNul() {
-        BigInteger y = Elgamal.keyGen(GROUPE).publique();
-
-        assertThrows(NullPointerException.class, () -> Elgamal.combineCles(null, List.of(y)));
-        assertThrows(NullPointerException.class, () -> Elgamal.combineCles(null, List.of()));
-        assertThrows(NullPointerException.class, () -> Elgamal.combineCles(GROUPE, null));
-    }
-
-    @Test
     void lEmpreinteIdentifieLeChiffreSansRevelerLeVote() {
         BigInteger y = Elgamal.keyGen(GROUPE).publique();
         Chiffre a = Elgamal.encrypt(GROUPE, y, 1);
@@ -84,7 +46,7 @@ class ElgamalTest {
     }
 
     @Test
-    void toStringNeReveleQueLaPartPublique() {
+    void toStringNeReveleQueLaClePublique() {
         PaireDeCles cles = Elgamal.keyGen(GROUPE);
 
         assertFalse(cles.toString().contains(cles.secrete().toString()));
@@ -126,7 +88,7 @@ class ElgamalTest {
         BigInteger p = GROUPE.p();
         BigInteger y = Elgamal.keyGen(GROUPE, aleaFixe(0x01)).publique();
 
-        // Même tirage que dans laPartPubliqueEstGPuissanceLaPartSecrete.
+        // Même tirage que dans laClePubliqueEstGPuissanceLaCleSecrete.
         BigInteger r = new BigInteger("42".repeat(256), 16);
         for (int vote = 0; vote <= 1; vote++) {
             Chiffre chiffre = Elgamal.encrypt(GROUPE, y, vote, aleaFixe(0x42));
@@ -137,7 +99,7 @@ class ElgamalTest {
     }
 
     @Test
-    void laPartPubliqueEstGPuissanceLaPartSecrete() {
+    void laClePubliqueEstGPuissanceLaCleSecrete() {
         PaireDeCles cles = Elgamal.keyGen(GROUPE, aleaFixe(0x42));
 
         // 2047 bits tirés : le bit de poids fort du premier octet 0x42 est déjà nul.
@@ -227,8 +189,7 @@ class ElgamalTest {
 
         Chiffre agregat = totalChiffre(cles.publique(), votes);
 
-        BigInteger partiel = Elgamal.dechiffrementPartiel(GROUPE, agregat, cles.secrete());
-        assertEquals(4, Elgamal.decrypt(GROUPE, agregat, List.of(partiel), votes.length));
+        assertEquals(4, Elgamal.decrypt(GROUPE, agregat, cles.secrete(), votes.length));
     }
 
     @Test
@@ -245,54 +206,30 @@ class ElgamalTest {
     }
 
     @Test
-    void decryptRetrouveLaSommeDesVotesAPlusieursScrutateurs() throws DechiffrementImpossibleException {
-        PaireDeCles a = Elgamal.keyGen(GROUPE);
-        PaireDeCles b = Elgamal.keyGen(GROUPE);
-        BigInteger y = Elgamal.combineCles(GROUPE, List.of(a.publique(), b.publique()));
-        Chiffre total = totalChiffre(y, 1, 0, 1, 1);
+    void decryptEchoueAvecUneAutreCleOuAuDelaDeLaBorne() {
+        PaireDeCles cles = Elgamal.keyGen(GROUPE);
+        PaireDeCles autre = Elgamal.keyGen(GROUPE);
+        Chiffre total = totalChiffre(cles.publique(), 1, 1, 1);
 
-        List<BigInteger> partiels =
-                List.of(
-                        Elgamal.dechiffrementPartiel(GROUPE, total, a.secrete()),
-                        Elgamal.dechiffrementPartiel(GROUPE, total, b.secrete()));
-
-        assertEquals(3, Elgamal.decrypt(GROUPE, total, partiels, 4));
-    }
-
-    @Test
-    void decryptEchoueSansToutesLesPartsOuAuDelaDeLaBorne() {
-        PaireDeCles a = Elgamal.keyGen(GROUPE);
-        PaireDeCles b = Elgamal.keyGen(GROUPE);
-        BigInteger y = Elgamal.combineCles(GROUPE, List.of(a.publique(), b.publique()));
-        Chiffre total = totalChiffre(y, 1, 1, 1);
-        BigInteger partielA = Elgamal.dechiffrementPartiel(GROUPE, total, a.secrete());
-        BigInteger partielB = Elgamal.dechiffrementPartiel(GROUPE, total, b.secrete());
-
-        // Un scrutateur seul ne déchiffre rien.
         assertThrows(
                 DechiffrementImpossibleException.class,
-                () -> Elgamal.decrypt(GROUPE, total, List.of(partielA), 3));
+                () -> Elgamal.decrypt(GROUPE, total, autre.secrete(), 3));
         // Trois votes à 1 ne tiennent pas dans une borne de 2.
         assertThrows(
                 DechiffrementImpossibleException.class,
-                () -> Elgamal.decrypt(GROUPE, total, List.of(partielA, partielB), 2));
-        assertThrows(
-                IllegalArgumentException.class,
-                () -> Elgamal.decrypt(GROUPE, total, List.of(partielA, BigInteger.ZERO), 3));
+                () -> Elgamal.decrypt(GROUPE, total, cles.secrete(), 2));
     }
 
     @Test
-    void leDechiffrementPartielVautUPuissanceLaPartSecrete() throws DechiffrementImpossibleException {
+    void decryptCalculeVSurUPuissanceX() throws DechiffrementImpossibleException {
         PaireDeCles cles = Elgamal.keyGen(GROUPE, aleaFixe(0x01));
         Chiffre chiffre = Elgamal.encrypt(GROUPE, cles.publique(), 1, aleaFixe(0x42));
 
-        BigInteger partiel = Elgamal.dechiffrementPartiel(GROUPE, chiffre, cles.secrete());
-
-        // u = g^r, donc u^x = g^(r·x) pour les tirages fixés r = 0x42…42 et x = 0x01…01.
+        // u = g^r et v = g · y^r = g · g^(r·x) pour les tirages fixés r = 0x42…42 et x = 0x01…01.
         BigInteger r = new BigInteger("42".repeat(256), 16);
         BigInteger x = new BigInteger("01".repeat(256), 16);
-        assertEquals(GROUPE.g().modPow(r.multiply(x), GROUPE.p()), partiel);
-        assertEquals(1, Elgamal.decrypt(GROUPE, chiffre, List.of(partiel), 1));
+        assertEquals(GROUPE.g().modPow(r.multiply(x), GROUPE.p()), chiffre.u().modPow(x, GROUPE.p()));
+        assertEquals(1, Elgamal.decrypt(GROUPE, chiffre, cles.secrete(), 1));
     }
 
     /** Déchiffrement à la main, indépendant de Decrypt : v / u^x redonne g^vote. */

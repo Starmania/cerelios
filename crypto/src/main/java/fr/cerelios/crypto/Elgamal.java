@@ -5,9 +5,7 @@ import java.nio.ByteBuffer;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
-import java.util.Collection;
 import java.util.HexFormat;
-import java.util.List;
 import java.util.Objects;
 import org.jetbrains.annotations.TestOnly;
 
@@ -17,8 +15,8 @@ public final class Elgamal {
     private Elgamal() {}
 
     /**
-     * Part de clé d'un scrutateur. {@code secrete} ne quitte jamais son programme ; seule {@code
-     * publique} est envoyée à l'urne.
+     * Clé du scrutateur d'un référendum. {@code secrete} ne quitte jamais son poste ; seule {@code
+     * publique} est envoyée à l'urne, qui en fait la clé du référendum.
      */
     public record PaireDeCles(BigInteger secrete, BigInteger publique) {
 
@@ -59,7 +57,7 @@ public final class Elgamal {
         }
     }
 
-    /** Génère une part de clé : x tiré au hasard, y = g^x mod p. */
+    /** Génère une paire de clés : x tiré au hasard, y = g^x mod p. */
     public static PaireDeCles keyGen(Groupe groupe) {
         return keyGen(groupe, groupe.tirerExposant());
     }
@@ -75,23 +73,7 @@ public final class Elgamal {
     }
 
     /**
-     * Clé d'un référendum : produit des parts publiques de ses scrutateurs, y = y1 × y2 × … mod p.
-     * Déchiffrer demande alors la part secrète de chacun.
-     *
-     * @throws IllegalArgumentException si une part ou leur produit n'est pas une clé valide : c'est
-     *     le cas d'un produit vide, ou d'une part qui annule celle d'un autre scrutateur
-     */
-    public static BigInteger combineCles(Groupe groupe, Collection<BigInteger> parts) {
-        Objects.requireNonNull(groupe, "groupe");
-        Objects.requireNonNull(parts, "parts");
-        parts.forEach(part -> verifieCle(groupe, part));
-        BigInteger y = parts.stream().reduce(BigInteger.ONE, (a, b) -> a.multiply(b).mod(groupe.p()));
-        verifieCle(groupe, y);
-        return y;
-    }
-
-    /**
-     * Vérifie une clé publique ou une part de clé.
+     * Vérifie une clé publique.
      *
      * @throws IllegalArgumentException si {@code y} vaut 1 ou sort du sous-groupe d'ordre q
      */
@@ -150,33 +132,24 @@ public final class Elgamal {
     }
 
     /**
-     * Déchiffrement partiel d'un scrutateur : u^x mod p, calculé avec sa part secrète {@code x}. Il
-     * ne suffit pas à déchiffrer tant qu'il manque la part d'un autre scrutateur.
-     */
-    public static BigInteger dechiffrementPartiel(Groupe groupe, Chiffre chiffre, BigInteger x) {
-        // u n'est pas vérifié : hors du sous-groupe d'ordre q, u^x révélerait la parité de x.
-        return chiffre.u().modPow(x, groupe.p());
-    }
-
-    /**
-     * Combine les déchiffrements partiels de tous les scrutateurs et retrouve la somme des votes :
-     * g^somme = v / (produit des u^x) mod p, la somme étant cherchée de 0 à {@code borne}.
+     * Déchiffre {@code chiffre} avec la clé secrète {@code x} du référendum et retrouve la somme des
+     * votes : g^somme = v / u^x mod p, la somme étant cherchée de 0 à {@code borne}.
      *
-     * <p>Les déchiffrements partiels ne sont pas vérifiés ici. Un scrutateur qui forge le sien fait
-     * renvoyer la somme de son choix, sans erreur : chacun doit d'abord être accepté avec sa preuve
-     * ({@link Preuves#verifierDechiffrement}).
+     * <p>Rien ne prouve à l'urne que le scrutateur a bien fait ce calcul : il peut lui renvoyer la
+     * somme de son choix (attaque A5).
      *
-     * @throws IllegalArgumentException si un déchiffrement partiel est nul modulo p
      * @throws DechiffrementImpossibleException si aucune somme de 0 à {@code borne} ne convient :
-     *     il manque une part, une part est erronée ou la somme sort de cet intervalle
+     *     la clé n'est pas celle du référendum, ou la somme sort de cet intervalle
      */
-    public static int decrypt(Groupe groupe, Chiffre chiffre, List<BigInteger> partiels, int borne)
+    public static int decrypt(Groupe groupe, Chiffre chiffre, BigInteger x, int borne)
             throws DechiffrementImpossibleException {
+        Objects.requireNonNull(groupe, "groupe");
+        Objects.requireNonNull(chiffre, "chiffre");
+        Objects.requireNonNull(x, "x");
         BigInteger p = groupe.p();
-        BigInteger masque =
-                partiels.stream().reduce(BigInteger.ONE, (a, b) -> a.multiply(b).mod(p));
+        BigInteger masque = chiffre.u().modPow(x, p);
         if (masque.signum() == 0) {
-            throw new IllegalArgumentException("Déchiffrement partiel nul modulo p");
+            throw new IllegalArgumentException("u nul modulo p");
         }
         BigInteger gSomme = chiffre.v().multiply(masque.modInverse(p)).mod(p);
         // Recherche exhaustive : suffit tant que la borne est le nombre d'électeurs.
