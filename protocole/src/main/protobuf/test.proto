@@ -9,6 +9,7 @@ import "connexion.proto";
 import "referendum.proto";
 import "resultat.proto";
 import "depouillement.proto";
+import "comptes.proto";
 
 // Messages Tests (on modifira par la suite pour mettre ce qu'on veut)
 
@@ -38,5 +39,11 @@ message Message {
     ReponseAgregat reponse_agregat = 16;
     DemandeDechiffrement demande_dechiffrement = 17;
     ReponseDechiffrement reponse_dechiffrement = 18;
+    DemandeInscription demande_inscription = 19;
+    ReponseInscription reponse_inscription = 20;
+    DemandeListeComptes demande_liste_comptes = 21;
+    ReponseListeComptes reponse_liste_comptes = 22;
+    DemandeNouveauMotDePasse demande_nouveau_mot_de_passe = 23;
+    ReponseNouveauMotDePasse reponse_nouveau_mot_de_passe = 24;
   }
 }

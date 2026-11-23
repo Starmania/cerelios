@@ -6,6 +6,8 @@ import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Comparator;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -22,7 +24,8 @@ import org.jetbrains.annotations.TestOnly;
  * Comptes des utilisateurs, avec leurs rôles, et vérification de leur mot de
  * passe. Seuls un sel
  * aléatoire et l'empreinte PBKDF2 du mot de passe sont conservés, jamais le mot
- * de passe lui-même.
+ * de passe lui-même. Les comptes sont gardés dans un {@link DepotComptes}, qui
+ * les conserve d'un lancement de l'urne à l'autre.
  *
  * <p>
  * Après {@value #ECHECS_MAX} échecs consécutifs sur un identifiant, celui-ci
@@ -56,7 +59,8 @@ public class Authentification {
         EMPREINTE_FACTICE = empreinte("mot de passe factice", SEL_FACTICE);
     }
 
-    private record Compte(byte[] sel, byte[] empreinte, Set<Role> roles) {
+    /** Ce que l'administrateur voit d'un compte : jamais son mot de passe ni son empreinte. */
+    public record CompteInscrit(String identifiant, String adresse, Set<Role> roles, boolean motDePasseValide) {
     }
 
     /**
@@ -67,15 +71,22 @@ public class Authentification {
     }
 
     // Plusieurs clients peuvent se connecter en même temps.
-    private final Map<String, Compte> comptes = new ConcurrentHashMap<>();
+    private final Map<String, DepotComptes.Enregistrement> comptes = new ConcurrentHashMap<>();
+    private final DepotComptes depot;
     // Suivi par identifiant saisi, même inconnu : sinon le blocage dirait quels
     // comptes existent.
     private final Map<String, Echecs> echecs = new ConcurrentHashMap<>();
     private final Clock horloge;
     private final int echecsSuivisMax;
 
+    /** Comptes gardés en mémoire seulement : pour les tests. */
     public Authentification() {
-        this(Clock.systemUTC());
+        this(DepotComptes.enMemoire());
+    }
+
+    /** Comptes lus dans {@code depot}, où chaque modification est aussitôt enregistrée. */
+    public Authentification(DepotComptes depot) {
+        this(Clock.systemUTC(), ECHECS_SUIVIS_MAX_PAR_DEFAUT, depot);
     }
 
     @TestOnly
@@ -86,6 +97,12 @@ public class Authentification {
     /** {@code echecsSuivisMax} réduit permet de tester la table pleine sans 10 000 calculs PBKDF2. */
     @TestOnly
     Authentification(Clock horloge, int echecsSuivisMax) {
+        this(horloge, echecsSuivisMax, DepotComptes.enMemoire());
+    }
+
+    private Authentification(Clock horloge, int echecsSuivisMax, DepotComptes depot) {
+        this.depot = Objects.requireNonNull(depot, "depot");
+        depot.tous().forEach(c -> comptes.put(c.identifiant(), c));
         this.horloge = Objects.requireNonNull(horloge, "horloge");
         if (echecsSuivisMax < 1) {
             throw new IllegalArgumentException("echecsSuivisMax doit être positif");
@@ -101,8 +118,21 @@ public class Authentification {
      * (dossier d'analyse, §6.9).
      */
     public void inscrire(String identifiant, String motDePasse, Set<Role> roles) {
-        Objects.requireNonNull(identifiant, "identifiant");
         Objects.requireNonNull(motDePasse, "motDePasse");
+        creerCompte(identifiant, "", roles);
+        changerMotDePasse(identifiant, motDePasse);
+    }
+
+    /**
+     * Crée le compte {@code identifiant}, joignable à {@code adresse}, sans mot de passe valide : il
+     * reste refusé jusqu'à {@link #changerMotDePasse}.
+     *
+     * @throws IllegalArgumentException si l'identifiant est déjà inscrit, si les rôles sont vides ou
+     *     cumulent administrateur et scrutateur
+     */
+    public void creerCompte(String identifiant, String adresse, Set<Role> roles) {
+        Objects.requireNonNull(identifiant, "identifiant");
+        Objects.requireNonNull(adresse, "adresse");
         Set<Role> copie = Set.copyOf(Objects.requireNonNull(roles, "roles"));
         if (copie.isEmpty()) {
             throw new IllegalArgumentException("Un compte a au moins un rôle");
@@ -110,11 +140,65 @@ public class Authentification {
         if (copie.contains(Role.ADMINISTRATEUR) && copie.contains(Role.SCRUTATEUR)) {
             throw new IllegalArgumentException("Un administrateur ne peut pas être scrutateur");
         }
+        DepotComptes.Enregistrement compte = new DepotComptes.Enregistrement(identifiant, adresse, copie, null, null);
+        synchronized (this) {
+            if (comptes.containsKey(identifiant)) {
+                throw new IllegalArgumentException("Identifiant déjà inscrit : " + identifiant);
+            }
+            depot.ajouter(compte);
+            comptes.put(identifiant, compte);
+        }
+    }
+
+    /**
+     * Donne au compte {@code identifiant} le mot de passe {@code motDePasse}, dont seule l'empreinte
+     * salée est gardée. L'ancien cesse aussitôt de fonctionner.
+     *
+     * @throws IllegalArgumentException si le compte n'existe pas
+     */
+    public void changerMotDePasse(String identifiant, String motDePasse) {
+        Objects.requireNonNull(motDePasse, "motDePasse");
         byte[] sel = new byte[OCTETS_SEL];
         ALEA.nextBytes(sel);
-        if (comptes.putIfAbsent(identifiant, new Compte(sel, empreinte(motDePasse, sel), copie)) != null) {
-            throw new IllegalArgumentException("Identifiant déjà inscrit : " + identifiant);
+        remplacer(identifiant, sel, empreinte(motDePasse, sel));
+    }
+
+    /** Retire au compte {@code identifiant} tout mot de passe valide : il est refusé jusqu'au prochain. */
+    public void retirerMotDePasse(String identifiant) {
+        remplacer(identifiant, null, null);
+    }
+
+    private synchronized void remplacer(String identifiant, byte[] sel, byte[] empreinte) {
+        DepotComptes.Enregistrement ancien = comptes.get(Objects.requireNonNull(identifiant, "identifiant"));
+        if (ancien == null) {
+            throw new IllegalArgumentException("Compte inconnu : " + identifiant);
         }
+        depot.changerMotDePasse(identifiant, sel, empreinte);
+        comptes.put(identifiant,
+                new DepotComptes.Enregistrement(identifiant, ancien.adresse(), ancien.roles(), sel, empreinte));
+    }
+
+    /** Vrai si aucun compte n'est inscrit : c'est le premier lancement de l'urne. */
+    public boolean aucunCompte() {
+        return comptes.isEmpty();
+    }
+
+    /** Le compte {@code identifiant}, s'il existe, tel que l'administrateur peut le voir. */
+    public Optional<CompteInscrit> compte(String identifiant) {
+        return Optional.ofNullable(comptes.get(Objects.requireNonNull(identifiant, "identifiant")))
+                .map(Authentification::resume);
+    }
+
+    /** Tous les comptes, par identifiant, tels que l'administrateur peut les voir. */
+    public List<CompteInscrit> comptes() {
+        return comptes.values().stream()
+                .map(Authentification::resume)
+                .sorted(Comparator.comparing(CompteInscrit::identifiant))
+                .toList();
+    }
+
+    private static CompteInscrit resume(DepotComptes.Enregistrement c) {
+        return new CompteInscrit(c.identifiant(), c.adresse(), c.roles(), c.aUnMotDePasse());
     }
 
     /**
@@ -139,7 +223,9 @@ public class Authentification {
             return Optional.empty();
         }
 
-        Compte compte = comptes.get(identifiant);
+        DepotComptes.Enregistrement trouve = comptes.get(identifiant);
+        // Un compte sans mot de passe valide se comporte comme un compte inconnu.
+        DepotComptes.Enregistrement compte = trouve != null && trouve.aUnMotDePasse() ? trouve : null;
         // calcul PBKDF2, même pour un compte inconnu : durée identique dans
         // les deux cas.
         byte[] sel = compte != null ? compte.sel() : SEL_FACTICE;

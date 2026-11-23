@@ -1,0 +1,60 @@
+syntax = "proto3";
+
+package cerelios;
+
+option java_package = "fr.cerelios.protocole.messages";
+option java_multiple_files = true;
+
+import "connexion.proto";
+
+// Gestion des comptes par l'administrateur. Le mot de passe d'un compte ne circule jamais
+// ici : l'urne le tire et l'envoie elle-même par mail au salarié.
+
+// identifiant et mot_de_passe sont ceux de l'administrateur.
+message DemandeInscription {
+  string identifiant = 1;
+  string mot_de_passe = 2;
+  string compte = 3;
+  string adresse_mail = 4;
+  repeated RoleCompte roles = 5;
+}
+
+// erreur n'est renseignée que si l'inscription est refusée. Un compte accepté dont le mail n'est
+// pas parti n'a pas de mot de passe valide : avertissement dit pourquoi.
+message ReponseInscription {
+  bool acceptee = 1;
+  string erreur = 2;
+  bool mail_envoye = 3;
+  string avertissement = 4;
+}
+
+message DemandeListeComptes {
+  string identifiant = 1;
+  string mot_de_passe = 2;
+}
+
+message CompteInscrit {
+  string identifiant = 1;
+  string adresse_mail = 2;
+  repeated RoleCompte roles = 3;
+  bool mot_de_passe_valide = 4;
+}
+
+message ReponseListeComptes {
+  repeated CompteInscrit comptes = 1;
+  string erreur = 2;
+}
+
+// Nouveau mot de passe pour un salarié qui a perdu le sien : l'ancien cesse aussitôt de fonctionner,
+// et le nouveau lui est envoyé par mail.
+message DemandeNouveauMotDePasse {
+  string identifiant = 1;
+  string mot_de_passe = 2;
+  string compte = 3;
+}
+
+// erreur n'est renseignée que si la demande est refusée ou si le mail n'est pas parti.
+message ReponseNouveauMotDePasse {
+  bool envoye = 1;
+  string erreur = 2;
+}
