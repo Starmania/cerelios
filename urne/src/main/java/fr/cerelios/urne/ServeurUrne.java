@@ -6,9 +6,13 @@ import fr.cerelios.protocole.ServeurSocket;
 import fr.cerelios.protocole.messages.DemandeAgregat;
 import fr.cerelios.protocole.messages.DemandeConnexion;
 import fr.cerelios.protocole.messages.DemandeDechiffrement;
+import fr.cerelios.protocole.messages.CompteInscrit;
 import fr.cerelios.protocole.messages.DemandeDepot;
+import fr.cerelios.protocole.messages.DemandeInscription;
+import fr.cerelios.protocole.messages.DemandeListeComptes;
 import fr.cerelios.protocole.messages.DemandeLancement;
 import fr.cerelios.protocole.messages.DemandeListeReferendums;
+import fr.cerelios.protocole.messages.DemandeNouveauMotDePasse;
 import fr.cerelios.protocole.messages.DemandePublicationCle;
 import fr.cerelios.protocole.messages.DemandeResultat;
 import fr.cerelios.protocole.messages.Message;
@@ -17,8 +21,11 @@ import fr.cerelios.protocole.messages.ReponseAgregat;
 import fr.cerelios.protocole.messages.ReponseConnexion;
 import fr.cerelios.protocole.messages.ReponseDechiffrement;
 import fr.cerelios.protocole.messages.ReponseDepot;
+import fr.cerelios.protocole.messages.ReponseInscription;
+import fr.cerelios.protocole.messages.ReponseListeComptes;
 import fr.cerelios.protocole.messages.ReponseLancement;
 import fr.cerelios.protocole.messages.ReponseListeReferendums;
+import fr.cerelios.protocole.messages.ReponseNouveauMotDePasse;
 import fr.cerelios.protocole.messages.ReponsePublicationCle;
 import fr.cerelios.protocole.messages.ReponseResultat;
 import fr.cerelios.protocole.messages.RoleCompte;
@@ -27,13 +34,15 @@ import fr.cerelios.urne.Referundum.Resultat;
 import java.math.BigInteger;
 import java.time.Instant;
 import java.util.Arrays;
+import java.util.EnumSet;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
 /**
  * Serveur de l'urne : connexion, publication de clé, lancement, liste des
- * référendums, dépôt, dépouillement par le scrutateur et résultat.
+ * référendums, dépôt, dépouillement par le scrutateur, résultat et inscription
+ * des salariés.
  */
 public class ServeurUrne extends ServeurSocket {
 
@@ -46,11 +55,20 @@ public class ServeurUrne extends ServeurSocket {
 
     private final Authentification authentification;
     private final Organisateur organisateur;
+    // Nul : l'urne n'a pas de messagerie, et refuse les inscriptions.
+    private final Inscriptions inscriptions;
 
+    /** Urne sans messagerie : les inscriptions sont refusées. */
     public ServeurUrne(int port, Authentification authentification, Organisateur organisateur) {
+        this(port, authentification, organisateur, null);
+    }
+
+    public ServeurUrne(int port, Authentification authentification, Organisateur organisateur,
+            Inscriptions inscriptions) {
         super(port);
         this.authentification = Objects.requireNonNull(authentification, "authentification");
         this.organisateur = Objects.requireNonNull(organisateur, "organisateur");
+        this.inscriptions = inscriptions;
     }
 
     @Override
@@ -68,6 +86,11 @@ public class ServeurUrne extends ServeurSocket {
             case DEMANDE_AGREGAT -> reponse.setReponseAgregat(agregat(requete.getDemandeAgregat()));
             case DEMANDE_DECHIFFREMENT ->
                 reponse.setReponseDechiffrement(dechiffrer(requete.getDemandeDechiffrement()));
+            case DEMANDE_INSCRIPTION -> reponse.setReponseInscription(inscrire(requete.getDemandeInscription()));
+            case DEMANDE_LISTE_COMPTES ->
+                reponse.setReponseListeComptes(listerComptes(requete.getDemandeListeComptes()));
+            case DEMANDE_NOUVEAU_MOT_DE_PASSE ->
+                reponse.setReponseNouveauMotDePasse(renouveler(requete.getDemandeNouveauMotDePasse()));
             default -> {
                 return null;
             }
@@ -242,6 +265,72 @@ public class ServeurUrne extends ServeurSocket {
         } catch (IllegalArgumentException | IllegalStateException e) {
             return reponse.setErreur(e.getMessage()).build();
         }
+    }
+
+    /** Inscription d'un salarié par un administrateur ; l'urne lui envoie son mot de passe. */
+    private ReponseInscription inscrire(DemandeInscription demande) {
+        ReponseInscription.Builder reponse = ReponseInscription.newBuilder();
+        if (!aLeRole(demande.getIdentifiant(), demande.getMotDePasse(), Role.ADMINISTRATEUR)) {
+            return reponse.setErreur(COMPTE_NON_AUTORISE).build();
+        }
+        if (inscriptions == null) {
+            return reponse.setErreur("Inscriptions impossibles : l'urne n'a pas de serveur de mail").build();
+        }
+        try {
+            Set<Role> roles = EnumSet.noneOf(Role.class);
+            for (RoleCompte role : demande.getRolesList()) {
+                roles.add(role(role));
+            }
+            Inscriptions.Envoi envoi = inscriptions.inscrire(demande.getCompte().trim(),
+                    demande.getAdresseMail().trim(), roles);
+            return reponse.setAcceptee(true)
+                    .setMailEnvoye(envoi.envoye())
+                    .setAvertissement(envoi.erreur())
+                    .build();
+        } catch (IllegalArgumentException e) {
+            return reponse.setErreur(e.getMessage()).build();
+        }
+    }
+
+    private ReponseNouveauMotDePasse renouveler(DemandeNouveauMotDePasse demande) {
+        ReponseNouveauMotDePasse.Builder reponse = ReponseNouveauMotDePasse.newBuilder();
+        if (!aLeRole(demande.getIdentifiant(), demande.getMotDePasse(), Role.ADMINISTRATEUR)) {
+            return reponse.setErreur(COMPTE_NON_AUTORISE).build();
+        }
+        if (inscriptions == null) {
+            return reponse.setErreur("Envoi impossible : l'urne n'a pas de serveur de mail").build();
+        }
+        try {
+            Inscriptions.Envoi envoi = inscriptions.nouveauMotDePasse(demande.getCompte());
+            return reponse.setEnvoye(envoi.envoye()).setErreur(envoi.erreur()).build();
+        } catch (IllegalArgumentException | IllegalStateException e) {
+            return reponse.setErreur(e.getMessage()).build();
+        }
+    }
+
+    private ReponseListeComptes listerComptes(DemandeListeComptes demande) {
+        ReponseListeComptes.Builder reponse = ReponseListeComptes.newBuilder();
+        if (!aLeRole(demande.getIdentifiant(), demande.getMotDePasse(), Role.ADMINISTRATEUR)) {
+            return reponse.setErreur(COMPTE_NON_AUTORISE).build();
+        }
+        for (Authentification.CompteInscrit compte : authentification.comptes()) {
+            CompteInscrit.Builder ligne = CompteInscrit.newBuilder()
+                    .setIdentifiant(compte.identifiant())
+                    .setAdresseMail(compte.adresse())
+                    .setMotDePasseValide(compte.motDePasseValide());
+            compte.roles().stream().sorted().forEach(r -> ligne.addRoles(RoleCompte.valueOf("ROLE_" + r.name())));
+            reponse.addComptes(ligne);
+        }
+        return reponse.build();
+    }
+
+    private static Role role(RoleCompte role) {
+        return switch (role) {
+            case ROLE_ELECTEUR -> Role.ELECTEUR;
+            case ROLE_SCRUTATEUR -> Role.SCRUTATEUR;
+            case ROLE_ADMINISTRATEUR -> Role.ADMINISTRATEUR;
+            default -> throw new IllegalArgumentException("Rôle inconnu");
+        };
     }
 
     private boolean aLeRole(String identifiant, String motDePasse, Role role) {

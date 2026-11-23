@@ -16,3 +16,4 @@ target/
 certificats/
 .~lock.*#
 .DS_Store
+donnees/

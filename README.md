@@ -18,6 +18,23 @@ Maven n'a pas besoin d'être installé : le script `mvnw` télécharge la bonne 
 
 Utiliser `./mvnw` plutôt que `mvn` : le Maven des paquets Debian et Ubuntu fait échouer la génération protobuf.
 
+## Lancer l'urne
+
+```sh
+export CERELIOS_SMTP_MDP='mot de passe du compte SMTP'
+./mvnw -pl urne -am install -DskipTests
+./mvnw -pl urne exec:java \
+    -Dcerelios.tls.mdp=motdepasse-des-magasins \
+    -Dcerelios.smtp.hote=smtp.exemple.fr -Dcerelios.smtp.utilisateur=urne@exemple.fr \
+    -Dcerelios.admin.mail=admin@exemple.fr
+```
+
+- Les comptes sont gardés dans `donnees/comptes.db` (SQLite) : identifiant, adresse mail, rôles, sel et empreinte PBKDF2 du mot de passe, jamais le mot de passe.
+- Au premier lancement, la base est vide : l'urne crée le compte `admin` et envoie son mot de passe à l'adresse `cerelios.admin.mail`. L'administrateur inscrit ensuite les salariés depuis son application ; chacun reçoit par mail un mot de passe tiré par l'urne.
+- Pourquoi un mot de passe tiré par l'urne et envoyé une fois, plutôt qu'un code à chaque connexion : voir [docs/mot-de-passe.md](docs/mot-de-passe.md). Un salarié qui a perdu son mot de passe en reçoit un nouveau à la demande de l'administrateur ; l'ancien cesse aussitôt de fonctionner.
+- Le mot de passe SMTP est lu dans la variable d'environnement `CERELIOS_SMTP_MDP`, pour ne pas apparaître dans la liste des processus. L'envoi exige TLS (STARTTLS) ; `-Dcerelios.smtp.tls=false` le désactive, pour un serveur de test local seulement.
+- Pour une démonstration sans vrai serveur de mail : `docker run -p 1025:1025 -p 8025:8025 axllent/mailpit`, puis `-Dcerelios.smtp.hote=localhost -Dcerelios.smtp.port=1025 -Dcerelios.smtp.tls=false`. Les mails se lisent sur http://localhost:8025.
+
 ## Messages réseau
 
 Les messages échangés par socket sont décrits en [Protocol Buffers](https://protobuf.dev) dans `protocole/src/main/protobuf/`. Les classes Java correspondantes sont générées à la compilation dans `protocole/target/generated-sources/` et ne sont pas versionnées.
