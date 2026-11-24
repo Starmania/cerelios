@@ -3,6 +3,7 @@ package fr.cerelios.gui.commun;
 import java.util.logging.Logger;
 
 import fr.cerelios.gui.Vues;
+import fr.cerelios.protocole.Configuration;
 import fr.cerelios.protocole.messages.RoleCompte;
 import javafx.application.Application;
 import javafx.scene.Parent;
@@ -28,6 +29,12 @@ public abstract class EspaceApp extends Application {
     protected abstract RoleCompte role();
 
     protected abstract void afficherEspace();
+
+    /** Lit {@code cerelios-client.properties} (adresse de l'urne, magasin de confiance) avant tout échange. */
+    @Override
+    public void init() {
+        Configuration.charger(Configuration.CLIENT);
+    }
 
     @Override
     public void start(Stage stage) {
