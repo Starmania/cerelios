@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.logging.Logger;
 import java.util.regex.Pattern;
 
@@ -25,10 +26,23 @@ public class Inscriptions {
 
     private final Authentification authentification;
     private final Messagerie messagerie;
+    private final Predicate<String> scrutateurOccupe;
 
+    /** Sans scrutateur à protéger : tout compte peut recevoir un nouveau mot de passe. */
     public Inscriptions(Authentification authentification, Messagerie messagerie) {
+        this(authentification, messagerie, scrutateur -> false);
+    }
+
+    /**
+     * {@code scrutateurOccupe} dit si un scrutateur a encore besoin de sa clé secrète : elle est
+     * gardée sur son poste chiffrée avec son mot de passe, et un nouveau mot de passe la rendrait
+     * illisible.
+     */
+    public Inscriptions(Authentification authentification, Messagerie messagerie,
+            Predicate<String> scrutateurOccupe) {
         this.authentification = Objects.requireNonNull(authentification, "authentification");
         this.messagerie = Objects.requireNonNull(messagerie, "messagerie");
+        this.scrutateurOccupe = Objects.requireNonNull(scrutateurOccupe, "scrutateurOccupe");
     }
 
     /**
@@ -58,10 +72,17 @@ public class Inscriptions {
      * cesse aussitôt de fonctionner, même si le mail ne part pas.
      *
      * @throws IllegalArgumentException si le compte n'existe pas
+     * @throws IllegalStateException si c'est un scrutateur qui a encore besoin de sa clé secrète :
+     *     elle est chiffrée avec l'ancien mot de passe
      */
     public Envoi nouveauMotDePasse(String identifiant) {
         Authentification.CompteInscrit compte = authentification.compte(identifiant)
                 .orElseThrow(() -> new IllegalArgumentException("Compte inconnu : " + identifiant));
+        if (compte.roles().contains(Role.SCRUTATEUR) && scrutateurOccupe.test(identifiant)) {
+            throw new IllegalStateException("Le scrutateur " + identifiant + " a une clé en attente ou un"
+                    + " référendum à dépouiller : sa clé secrète est chiffrée avec son mot de passe actuel."
+                    + " Réessayez une fois le dépouillement fait.");
+        }
         if (compte.adresse().isEmpty()) {
             throw new IllegalArgumentException("Le compte " + identifiant + " n'a pas d'adresse mail");
         }

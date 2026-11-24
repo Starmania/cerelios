@@ -5,7 +5,12 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import fr.cerelios.crypto.Elgamal;
+import fr.cerelios.crypto.Elgamal.PaireDeCles;
+import fr.cerelios.crypto.Groupe;
 import java.nio.file.Path;
+import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -145,5 +150,32 @@ class InscriptionsTest {
 
         assertTrue(authentification.authentifier("alice", ancien).isEmpty());
         assertFalse(authentification.compte("alice").orElseThrow().motDePasseValide());
+    }
+
+    @Test
+    void unScrutateurQuiABesoinDeSaCleNeRecoitPasDeNouveauMotDePasse() {
+        HorlogeControle horloge = new HorlogeControle(Instant.now());
+        Organisateur organisateur = new Organisateur(Groupe.RFC_3526, (id, agregat) -> {}, horloge);
+        Inscriptions protegees = new Inscriptions(authentification, boite, organisateur::aBesoinDeSaCle);
+        protegees.inscrire("carole", "carole@exemple.fr", Set.of(Role.SCRUTATEUR));
+        String motDePasse = boite.dernierMotDePasse("carole@exemple.fr");
+        PaireDeCles cles = Elgamal.keyGen(Groupe.RFC_3526);
+
+        // Clé publiée, pas encore utilisée.
+        organisateur.publierCle("carole", cles.publique());
+        assertThrows(IllegalStateException.class, () -> protegees.nouveauMotDePasse("carole"));
+
+        // Référendum lancé, pas encore dépouillé.
+        Instant fin = horloge.instant().plusSeconds(60);
+        Referundum referundum = organisateur.lancer(
+                new Referundum.Question("Q ?", List.of("Non", "Oui")), fin, "carole");
+        referundum.deposer("bob", Elgamal.encrypt(Groupe.RFC_3526, cles.publique(), 1));
+        horloge.regleHorloge(fin.plusSeconds(1));
+        assertThrows(IllegalStateException.class, () -> protegees.nouveauMotDePasse("carole"));
+        assertTrue(authentification.authentifier("carole", motDePasse).isPresent());
+
+        // Une fois le résultat publié, la clé ne sert plus.
+        organisateur.publierResultat(referundum.id(), "carole", 1);
+        assertTrue(protegees.nouveauMotDePasse("carole").envoye());
     }
 }

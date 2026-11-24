@@ -46,8 +46,6 @@ public final class UrneMain {
         BaseComptes base = new BaseComptes(fichierBase);
         Authentification authentification = new Authentification(base);
         JOURNAL.info(authentification.comptes().size() + " compte(s) dans " + fichierBase.toAbsolutePath());
-        Inscriptions inscriptions = new Inscriptions(authentification, new MessagerieSmtp(reglages));
-        initialiserAdministrateur(authentification, inscriptions);
 
         // Le scrutateur vient chercher l'agrégat et renvoie le résultat qu'il a déchiffré
         // (DemandeAgregat, DemandeDechiffrement) : l'urne n'a qu'à noter la clôture.
@@ -56,6 +54,9 @@ public final class UrneMain {
                         + " : agrégat publié, en attente du dépouillement par le scrutateur");
 
         Organisateur organisateur = new Organisateur(GROUPE, scrutateurs);
+        Inscriptions inscriptions =
+                new Inscriptions(authentification, new MessagerieSmtp(reglages), organisateur::aBesoinDeSaCle);
+        initialiserAdministrateur(authentification, inscriptions);
 
         ServeurUrne serveur = new ServeurUrne(port, authentification, organisateur, inscriptions) {
             @Override

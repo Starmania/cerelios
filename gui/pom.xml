@@ -27,6 +27,11 @@
             <groupId>fr.cerelios</groupId>
             <artifactId>crypto</artifactId>
         </dependency>
+        <!-- Garde de la clé secrète du scrutateur sur son poste -->
+        <dependency>
+            <groupId>fr.cerelios</groupId>
+            <artifactId>scrutateur</artifactId>
+        </dependency>
         <dependency>
             <groupId>org.openjfx</groupId>
             <artifactId>javafx-controls</artifactId>
