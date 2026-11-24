@@ -35,6 +35,12 @@ export CERELIOS_SMTP_MDP='mot de passe du compte SMTP'
 - Le mot de passe SMTP est lu dans la variable d'environnement `CERELIOS_SMTP_MDP`, pour ne pas apparaître dans la liste des processus. L'envoi exige TLS (STARTTLS) ; `-Dcerelios.smtp.tls=false` le désactive, pour un serveur de test local seulement.
 - Pour une démonstration sans vrai serveur de mail : `docker run -p 1025:1025 -p 8025:8025 axllent/mailpit`, puis `-Dcerelios.smtp.hote=localhost -Dcerelios.smtp.port=1025 -Dcerelios.smtp.tls=false`. Les mails se lisent sur http://localhost:8025.
 
+## Clé du scrutateur
+
+La clé secrète du scrutateur reste sur son poste, dans `~/.cerelios/cles/<identifiant>/` (ou le dossier `cerelios.cles`), entre la publication de sa clé publique et le dépouillement : il peut fermer l'application entre les deux. Chaque fichier est chiffré en AES-256-GCM avec une clé dérivée de son mot de passe (PBKDF2, 600 000 itérations) ; copié sans le mot de passe, il ne révèle rien, et modifié, il est refusé.
+
+Tant qu'un scrutateur a une clé en attente ou un référendum à dépouiller, l'urne refuse de lui envoyer un nouveau mot de passe : sa clé, chiffrée avec l'ancien, deviendrait illisible.
+
 ## Messages réseau
 
 Les messages échangés par socket sont décrits en [Protocol Buffers](https://protobuf.dev) dans `protocole/src/main/protobuf/`. Les classes Java correspondantes sont générées à la compilation dans `protocole/target/generated-sources/` et ne sont pas versionnées.
@@ -47,7 +53,7 @@ Les messages échangés par socket sont décrits en [Protocol Buffers](https://p
 | `protocole/`  | Messages échangés entre les programmes et leur sérialisation               |
 | `urne/`       | Serveur : collecte des bulletins, agrégation, clôture, publication         |
 | `electeur/`   | Client de vote                                                             |
-| `scrutateur/` | Génération de la clé et déchiffrement du résultat                          |
+| `scrutateur/` | Garde de la clé secrète du scrutateur sur son poste                        |
 | `attaques/`   | Démonstrations des attaques et de leurs parades, une classe par attaque    |
 | `docs/`       | Analyse, conception (schémas d'architecture) et suivi de projet            |
 

@@ -4,6 +4,7 @@ import fr.cerelios.crypto.Elgamal.Chiffre;
 import fr.cerelios.crypto.Elgamal.PaireDeCles;
 import fr.cerelios.gui.ReferendumAffiche;
 import fr.cerelios.gui.scrutateur.DepouillementClient.Etat;
+import fr.cerelios.gui.scrutateur.ScrutateurApp.RechercheCle;
 import java.math.BigInteger;
 import java.util.concurrent.Callable;
 import java.util.function.Consumer;
@@ -31,13 +32,17 @@ import javafx.util.Duration;
  */
 public class EspaceScrutateurController {
 
+    /** État lu auprès de l'urne, et la clé secrète cherchée sur ce poste. */
+    private record Lecture(Etat etat, RechercheCle cle) {
+    }
+
     private static final Logger JOURNAL = Logger.getLogger(EspaceScrutateurController.class.getName());
     private static final Duration PERIODE_RAFRAICHISSEMENT = Duration.seconds(3);
 
     private final String identifiant;
     private final String motDePasse;
     private final ReferendumAffiche referendum;
-    private final Function<BigInteger, PaireDeCles> clesConnues;
+    private final Function<BigInteger, RechercheCle> clesConnues;
     private final Consumer<ReferendumAffiche> surResultat;
     private final Runnable surRetour;
 
@@ -49,14 +54,15 @@ public class EspaceScrutateurController {
     private final Button voirResultat = new Button("Voir le résultat");
     private VBox carte;
     private Etat dernier;
+    private RechercheCle derniereCle;
     private boolean envoiEnCours;
 
     /**
-     * {@code clesConnues} retrouve, à partir d'une clé publique, la paire de clés publiée depuis ce
-     * poste ; nulle si elle n'y est pas.
+     * {@code clesConnues} retrouve, à partir d'une clé publique, la paire de clés gardée sur ce
+     * poste ; appelée hors du fil JavaFX, elle peut être lente.
      */
     public EspaceScrutateurController(String identifiant, String motDePasse, ReferendumAffiche referendum,
-            Function<BigInteger, PaireDeCles> clesConnues, Consumer<ReferendumAffiche> surResultat,
+            Function<BigInteger, RechercheCle> clesConnues, Consumer<ReferendumAffiche> surResultat,
             Runnable surRetour) {
         this.identifiant = identifiant;
         this.motDePasse = motDePasse;
@@ -119,14 +125,17 @@ public class EspaceScrutateurController {
         if (envoiEnCours) {
             return;
         }
-        executer(() -> DepouillementClient.etat(identifiant, motDePasse, referendum.id()), this::afficher,
-                "État du dépouillement indisponible");
+        executer(() -> {
+            Etat etat = DepouillementClient.etat(identifiant, motDePasse, referendum.id());
+            return new Lecture(etat, clesConnues.apply(etat.clePublique()));
+        }, lu -> afficher(lu.etat(), lu.cle()), "État du dépouillement indisponible");
     }
 
-    private void afficher(Etat nouvel) {
+    private void afficher(Etat nouvel, RechercheCle recherche) {
         dernier = nouvel;
+        derniereCle = recherche;
         message.setVisible(false);
-        PaireDeCles cles = clesConnues.apply(nouvel.clePublique());
+        PaireDeCles cles = recherche.cles();
 
         if (nouvel.resultatPublie()) {
             etat.setText("Le résultat est publié.");
@@ -145,8 +154,8 @@ public class EspaceScrutateurController {
         agregat.setVisible(nouvel.agregat().isPresent());
         cle.setText("Clé du référendum : y = " + DepouillementClient.abreger(nouvel.clePublique())
                 + (cles != null
-                        ? "\nClé secrète présente sur ce poste ; elle n'en sort pas."
-                        : "\nClé secrète absente de ce poste : elle n'existe que dans la session qui l'a publiée."));
+                        ? "\nClé secrète gardée sur ce poste, chiffrée avec votre mot de passe ; elle n'en sort pas."
+                        : "\nImpossible de dépouiller : " + recherche.probleme() + "."));
 
         dechiffrer.setDisable(envoiEnCours || cles == null || nouvel.resultatPublie()
                 || nouvel.enCours() || nouvel.agregat().isEmpty());
@@ -155,7 +164,7 @@ public class EspaceScrutateurController {
 
     private void dechiffrer() {
         Etat courant = dernier;
-        PaireDeCles cles = courant == null ? null : clesConnues.apply(courant.clePublique());
+        PaireDeCles cles = courant == null || derniereCle == null ? null : derniereCle.cles();
         if (cles == null || courant.agregat().isEmpty()) {
             return;
         }
@@ -190,8 +199,8 @@ public class EspaceScrutateurController {
             JOURNAL.log(Level.WARNING, echec, cause);
             message.setText(echec + " : " + (cause.getMessage() != null ? cause.getMessage() : "erreur inattendue"));
             message.setVisible(true);
-            if (dernier != null) {
-                afficher(dernier);
+            if (dernier != null && derniereCle != null) {
+                afficher(dernier, derniereCle);
                 message.setVisible(true);
             }
         });

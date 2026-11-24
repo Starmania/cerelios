@@ -81,6 +81,25 @@ public class Organisateur {
         return referundum;
     }
 
+    /**
+     * Vrai si {@code scrutateur} aura encore besoin de sa clé secrète : il a publié une clé qui n'a
+     * pas servi, ou il est le scrutateur d'un référendum dont le résultat n'est pas publié.
+     */
+    public boolean aBesoinDeSaCle(String scrutateur) {
+        List<Referundum> siens;
+        synchronized (this) {
+            if (cles.containsKey(scrutateur)) {
+                return true;
+            }
+            siens = designes.entrySet().stream()
+                    .filter(e -> e.getValue().equals(scrutateur))
+                    .map(e -> referendums.get(e.getKey()))
+                    .toList();
+        }
+        // Hors du verrou : resultat() peut clore le référendum et solliciter le scrutateur.
+        return siens.stream().anyMatch(r -> r.resultat().isEmpty());
+    }
+
     /** Référendum lancé sous l'identifiant {@code id}, s'il existe. */
     public synchronized Optional<Referundum> referundum(String id) {
         return Optional.ofNullable(referendums.get(id));
