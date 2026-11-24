@@ -20,19 +20,23 @@ Utiliser `./mvnw` plutôt que `mvn` : le Maven des paquets Debian et Ubuntu fait
 
 ## Lancer l'urne
 
+Les réglages sont lus dans `cerelios.properties`, à la racine du projet :
+
 ```sh
-export CERELIOS_SMTP_MDP='mot de passe du compte SMTP'
+cp cerelios.exemple.properties cerelios.properties
+chmod 600 cerelios.properties   # il contient des mots de passe : l'urne refuse de le lire sinon
+# remplir le serveur de mail, l'adresse de l'administrateur et les mots de passe
 ./mvnw -pl urne -am install -DskipTests
-./mvnw -pl urne exec:java \
-    -Dcerelios.tls.mdp=motdepasse-des-magasins \
-    -Dcerelios.smtp.hote=smtp.exemple.fr -Dcerelios.smtp.utilisateur=urne@exemple.fr \
-    -Dcerelios.admin.mail=admin@exemple.fr
+./mvnw -pl urne exec:java
 ```
 
+- Une option `-Dclé=valeur` l'emporte sur le fichier, et `-Dcerelios.config=chemin` en désigne un autre.
+- Les applications des salariés ont leur propre fichier, `cerelios-client.properties` (adresse de l'urne), modèle dans `cerelios-client.exemple.properties`. Il ne contient aucun secret : celui de l'urne ne doit pas être copié sur leurs postes.
+- Ni l'un ni l'autre n'est versionné.
 - Les comptes sont gardés dans `donnees/comptes.db` (SQLite) : identifiant, adresse mail, rôles, sel et empreinte PBKDF2 du mot de passe, jamais le mot de passe.
 - Au premier lancement, la base est vide : l'urne crée le compte `admin` et envoie son mot de passe à l'adresse `cerelios.admin.mail`. L'administrateur inscrit ensuite les salariés depuis son application ; chacun reçoit par mail un mot de passe tiré par l'urne.
-- Le mot de passe SMTP est lu dans la variable d'environnement `CERELIOS_SMTP_MDP`, pour ne pas apparaître dans la liste des processus. L'envoi exige TLS (STARTTLS) ; `-Dcerelios.smtp.tls=false` le désactive, pour un serveur de test local seulement.
-- Pour une démonstration sans vrai serveur de mail : `docker run -p 1025:1025 -p 8025:8025 axllent/mailpit`, puis `-Dcerelios.smtp.hote=localhost -Dcerelios.smtp.port=1025 -Dcerelios.smtp.tls=false`. Les mails se lisent sur http://localhost:8025.
+- Le mot de passe SMTP est lu dans la variable d'environnement `CERELIOS_SMTP_MDP`, sinon dans `cerelios.smtp.mdp` du fichier ; jamais en `-D`, que la liste des processus montre à tous. L'envoi exige TLS (STARTTLS) ; `-Dcerelios.smtp.tls=false` le désactive, pour un serveur de test local seulement.
+- Pour une démonstration sans vrai serveur de mail : `docker run -p 1025:1025 -p 8025:8025 axllent/mailpit`, puis `cerelios.smtp.hote = localhost`, `cerelios.smtp.port = 1025` et `cerelios.smtp.tls = false`. Les mails se lisent sur http://localhost:8025.
 
 ## Messages réseau
 
