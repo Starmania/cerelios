@@ -61,7 +61,7 @@ public class ElecteurApp extends EspaceApp {
                 return UrneClient.voter(id, mdp, referendum, choix);
             }
         };
-        tache.setOnSucceeded(e -> afficherRecu(tache.getValue()));
+        tache.setOnSucceeded(e -> afficherRecu(tache.getValue(), referendum));
         tache.setOnFailed(e -> afficherEchec(tache.getException()));
         Thread fil = new Thread(tache, "vote");
         fil.setDaemon(true);
@@ -102,8 +102,8 @@ public class ElecteurApp extends EspaceApp {
         fil.start();
     }
 
-    private void afficherRecu(String recu) {
-        RecuController vue = new RecuController(recu, this::afficherEspace);
+    private void afficherRecu(String recu, ReferendumAffiche referendum) {
+        RecuController vue = new RecuController(recu, referendum.dateFin(), this::afficherEspace);
         changerVue(Vues.avecEntete(vue.getVue()));
     }
 
