@@ -17,3 +17,5 @@ certificats/
 .~lock.*#
 .DS_Store
 donnees/
+cerelios.properties
+cerelios-client.properties

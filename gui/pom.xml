@@ -47,6 +47,8 @@
                 <version>0.0.8</version>
                 <configuration>
                     <mainClass>${gui.mainClass}</mainClass>
+                    <!-- À la racine du projet, où se trouve cerelios-client.properties. -->
+                    <workingDirectory>${maven.multiModuleProjectDirectory}</workingDirectory>
                     <!-- Certificat de l'urne (US-28), créé par l'urne au premier lancement. -->
                     <options>
                         <option>-Djavax.net.ssl.trustStore=${maven.multiModuleProjectDirectory}/certificats/confiance.p12</option>
