@@ -7,6 +7,17 @@ option java_multiple_files = true;
 
 // Résultat d'un référendum clos, demandé par un électeur.
 
+// Où en est le résultat. Tant qu'il n'est pas publié, la réponse ne contient aucune information
+// partielle : ni voix, ni nombre de bulletins.
+enum EtatResultat {
+  ETAT_INCONNU = 0;
+  // Le vote est ouvert : le résultat sera disponible après la date de fin.
+  ETAT_VOTE_EN_COURS = 1;
+  // Clos, en attente du déchiffrement par le scrutateur.
+  ETAT_DEPOUILLEMENT_EN_COURS = 2;
+  ETAT_PUBLIE = 3;
+}
+
 message DemandeResultat {
   string identifiant = 1;
   string mot_de_passe = 2;
@@ -26,4 +37,7 @@ message ReponseResultat {
   string reponse_majoritaire = 7;
   // Le verdict, à afficher à l'électeur.
   string message = 8;
+  EtatResultat etat = 9;
+  // En secondes depuis le 1er janvier 1970 UTC.
+  int64 date_fin = 10;
 }
