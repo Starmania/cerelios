@@ -1,6 +1,7 @@
 package fr.cerelios.urne;
 
 import fr.cerelios.crypto.Groupe;
+import fr.cerelios.protocole.Configuration;
 import fr.cerelios.protocole.Tls;
 import java.io.IOException;
 import java.net.ServerSocket;
@@ -13,14 +14,15 @@ import javax.net.ssl.SSLContext;
 /**
  * Point de lancement de l'urne : base des comptes, messagerie, organisateur et serveur TCP.
  *
- * <p>Réglages, par propriétés système :
+ * <p>Réglages, dans {@code cerelios.properties} (voir {@link Configuration}) ou par propriétés
+ * système, qui l'emportent :
  *
  * <ul>
  *   <li>{@code cerelios.port} : port d'écoute (8080) ;
  *   <li>{@code cerelios.base} : fichier SQLite des comptes ({@code donnees/comptes.db}) ;
  *   <li>{@code cerelios.admin.identifiant} et {@code cerelios.admin.mail} : administrateur créé au
  *       premier lancement ({@code admin}, et l'adresse est obligatoire tant qu'aucun compte n'existe) ;
- *   <li>{@code cerelios.smtp.*} et la variable {@code CERELIOS_SMTP_MDP} : serveur de mail, voir
+ *   <li>{@code cerelios.smtp.*} : serveur de mail, voir
  *       {@link MessagerieSmtp.Reglages#depuisLesProprietes()} ;
  *   <li>{@code cerelios.tls.mdp} : mot de passe des magasins de certificats.
  * </ul>
@@ -37,6 +39,7 @@ public final class UrneMain {
 
     public static void main(String[] args)
             throws IOException, InterruptedException, GeneralSecurityException, SQLException {
+        Configuration.charger(Configuration.URNE);
         int port = Integer.getInteger("cerelios.port", PORT_PAR_DEFAUT);
         Path fichierBase = Path.of(System.getProperty("cerelios.base", BASE_PAR_DEFAUT));
         SSLContext tls = contexteTls();

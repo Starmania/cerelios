@@ -15,7 +15,8 @@ import java.util.Properties;
 
 /**
  * Envoi des mails par un serveur SMTP. Le mot de passe du compte SMTP est lu dans la variable
- * d'environnement {@code CERELIOS_SMTP_MDP}, pour ne pas apparaître dans la ligne de commande.
+ * d'environnement {@code CERELIOS_SMTP_MDP}, sinon dans la propriété {@code cerelios.smtp.mdp} du
+ * fichier de configuration : jamais dans la ligne de commande, que tout utilisateur peut lire.
  */
 public final class MessagerieSmtp implements Messagerie {
 
@@ -56,7 +57,8 @@ public final class MessagerieSmtp implements Messagerie {
             if (expediteur.isBlank()) {
                 expediteur = "cerelios@" + hote;
             }
-            String motDePasse = Objects.requireNonNullElse(System.getenv("CERELIOS_SMTP_MDP"), "");
+            String motDePasse = Objects.requireNonNullElse(System.getenv("CERELIOS_SMTP_MDP"),
+                    System.getProperty("cerelios.smtp.mdp", ""));
             return new Reglages(hote, Integer.getInteger("cerelios.smtp.port", 587), utilisateur, motDePasse,
                     expediteur, Boolean.parseBoolean(System.getProperty("cerelios.smtp.tls", "true")));
         }
