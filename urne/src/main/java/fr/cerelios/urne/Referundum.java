@@ -160,6 +160,11 @@ public class Referundum {
         return cle;
     }
 
+    /** Date de fin : le vote est ouvert jusqu'à elle, le résultat n'existe qu'après. */
+    public Instant dateFin() {
+        return dateFin;
+    }
+
     /** Empreinte SHA-256 de la clé, affichée pour que chacun vérifie qu'il chiffre avec la bonne. */
     public String empreinteCle() {
         try {

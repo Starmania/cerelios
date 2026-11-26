@@ -316,7 +316,8 @@ class ServeurUrneTest {
     void unResultatNonPublieOuUnReferendumInconnuEstRefuse() {
         Referundum referundum = unReferendumOuvert();
 
-        assertEquals("Le résultat n'est pas encore publié", consulter(serveur, referundum.id()).getErreur());
+        assertEquals("Référendum en cours : le résultat sera disponible après sa date de fin",
+                consulter(serveur, referundum.id()).getErreur());
         assertEquals("Référendum inconnu", consulter(serveur, "inconnu").getErreur());
     }
 

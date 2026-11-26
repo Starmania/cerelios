@@ -13,6 +13,7 @@ import fr.cerelios.protocole.messages.Message;
 import fr.cerelios.protocole.messages.ReponseResultat;
 import java.io.IOException;
 import java.math.BigInteger;
+import java.time.Instant;
 import java.util.List;
 
 /** Échanges de l'électeur avec l'urne : liste, vote et résultat. */
@@ -69,14 +70,17 @@ public final class UrneClient {
                         r.getQuestion(),
                         List.copyOf(r.getReponsesList()),
                         new BigInteger(1, r.getCle().toByteArray()),
-                        r.getClos()))
+                        r.getClos(),
+                        Instant.ofEpochSecond(r.getDateFin()),
+                        r.getResultatPublie()))
                 .toList();
     }
 
     /**
      * Résultat publié du référendum {@code idReferendum}.
      *
-     * @throws IOException si l'urne est injoignable ou si le résultat n'est pas disponible
+     * @throws IOException si l'urne est injoignable ou si le résultat n'est pas disponible : le
+     *     message dit alors pourquoi (vote en cours jusqu'à sa date de fin, ou dépouillement en cours)
      */
     public static ReponseResultat resultat(String id, String mdp, String idReferendum) throws IOException {
         DemandeResultat demande = DemandeResultat.newBuilder()
@@ -88,9 +92,16 @@ public final class UrneClient {
         if (!rep.hasReponseResultat()) {
             throw new IOException("Réponse inattendue de l'urne");
         }
-        if (!rep.getReponseResultat().getDisponible()) {
-            throw new IOException(rep.getReponseResultat().getErreur());
+        ReponseResultat r = rep.getReponseResultat();
+        if (!r.getDisponible()) {
+            throw new IOException(switch (r.getEtat()) {
+                case ETAT_VOTE_EN_COURS -> "le vote est en cours. Le résultat sera disponible après la date de fin, le "
+                        + ReferendumAffiche.date(Instant.ofEpochSecond(r.getDateFin()));
+                case ETAT_DEPOUILLEMENT_EN_COURS -> "le vote est clos et le dépouillement est en cours. Le résultat"
+                        + " sera publié dès que le scrutateur aura déchiffré l'urne";
+                default -> r.getErreur();
+            });
         }
-        return rep.getReponseResultat();
+        return r;
     }
 }

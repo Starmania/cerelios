@@ -1,5 +1,7 @@
 package fr.cerelios.gui.electeur;
 
+import fr.cerelios.gui.ReferendumAffiche;
+import java.time.Instant;
 import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Parent;
@@ -15,11 +17,13 @@ import javafx.scene.layout.VBox;
 public class RecuController {
 
     private final String recu;
+    private final Instant dateFin;
     private final Runnable surRetour;
     private final Label message = new Label();
 
-    public RecuController(String recu, Runnable surRetour) {
+    public RecuController(String recu, Instant dateFin, Runnable surRetour) {
         this.recu = recu;
+        this.dateFin = dateFin;
         this.surRetour = surRetour;
     }
 
@@ -35,6 +39,10 @@ public class RecuController {
         Label explication = new Label("Ce reçu est l'empreinte de votre bulletin chiffré : il ne révèle pas "
                 + "votre vote. Conservez-le pour vérifier ensuite que votre bulletin est dans l'urne.");
         explication.setWrapText(true);
+
+        Label quand = new Label("Le résultat sera disponible après la date de fin, le "
+                + ReferendumAffiche.date(dateFin) + " : revenez le consulter depuis la liste des référendums.");
+        quand.setWrapText(true);
 
         Button copier = new Button("Copier le reçu");
         copier.setOnAction(e -> {
@@ -52,7 +60,7 @@ public class RecuController {
         boutons.setAlignment(Pos.CENTER_RIGHT);
 
         VBox racine = new VBox(10, new Label("Votre vote a été enregistré."), new Label("Votre reçu :"),
-                champ, explication, boutons, message);
+                champ, explication, quand, boutons, message);
         racine.setPadding(new Insets(20));
         return racine;
     }
