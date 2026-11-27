@@ -11,6 +11,7 @@ import fr.cerelios.crypto.Elgamal;
 import fr.cerelios.crypto.Elgamal.Chiffre;
 import fr.cerelios.crypto.Elgamal.PaireDeCles;
 import fr.cerelios.crypto.Groupe;
+import fr.cerelios.protocole.messages.DemandeClesPubliees;
 import fr.cerelios.protocole.messages.DemandeConnexion;
 import fr.cerelios.protocole.messages.DemandeDepot;
 import fr.cerelios.protocole.messages.DemandeLancement;
@@ -60,6 +61,7 @@ class ServeurUrneTest {
         authentification.inscrire("carole", "s3cret", Set.of(Role.ELECTEUR, Role.SCRUTATEUR));
         authentification.inscrire("alice", "adm1n", Set.of(Role.ADMINISTRATEUR));
         authentification.inscrire("bob", "b0b", Set.of(Role.ELECTEUR));
+        authentification.inscrire("gaston", "g4ston", Set.of(Role.SCRUTATEUR));
         organisateur = new Organisateur(GROUPE, (id, agregat) -> {});
         serveur = new ServeurUrne(0, authentification, organisateur);
     }
@@ -124,6 +126,28 @@ class ServeurUrneTest {
         assertEquals(referundum.empreinteCle(), reponse.getEmpreinteCle());
         assertEquals(List.of("Non", "Oui"), referundum.question().reponses());
         referundum.deposer("bob", Elgamal.encrypt(GROUPE, referundum.cle(), 1));
+    }
+
+    // L'administrateur choisit le scrutateur parmi ceux qui ont publié une clé encore inutilisée.
+    @Test
+    void lAdministrateurVoitLesScrutateursQuiOntPublieUneCle() {
+        // Les autres tests partagent l'organisateur : seul gaston est suivi ici.
+        assertFalse(clesPubliees("alice", "adm1n").contains("gaston"));
+        publier("gaston", "g4ston", Elgamal.keyGen(GROUPE));
+        assertTrue(clesPubliees("alice", "adm1n").contains("gaston"));
+
+        assertTrue(lancer("alice", "adm1n", DANS_UNE_HEURE, "gaston").getAccepte());
+
+        assertFalse(clesPubliees("alice", "adm1n").contains("gaston"));
+        assertEquals("Compte non autorisé", serveur.traiterMessage(Message.newBuilder().setDemandeClesPubliees(
+                DemandeClesPubliees.newBuilder().setIdentifiant("carole").setMotDePasse("s3cret")).build())
+                .getReponseClesPubliees().getErreur());
+    }
+
+    private static List<String> clesPubliees(String identifiant, String motDePasse) {
+        return serveur.traiterMessage(Message.newBuilder().setDemandeClesPubliees(
+                DemandeClesPubliees.newBuilder().setIdentifiant(identifiant).setMotDePasse(motDePasse)).build())
+                .getReponseClesPubliees().getScrutateursList();
     }
 
     // Critère d'acceptation 5 d'US-05.

@@ -10,10 +10,6 @@ import fr.cerelios.gui.commun.ResultatController;
 import fr.cerelios.protocole.messages.ReponseResultat;
 import fr.cerelios.protocole.messages.RoleCompte;
 import javafx.concurrent.Task;
-import javafx.geometry.Insets;
-import javafx.scene.control.Button;
-import javafx.scene.control.Label;
-import javafx.scene.layout.VBox;
 
 /** Application de l'électeur : choix du référendum, vote, puis reçu ; résultat une fois publié. */
 public class ElecteurApp extends EspaceApp {
@@ -54,7 +50,7 @@ public class ElecteurApp extends EspaceApp {
     private void voter(ReferendumAffiche referendum, int choix) {
         final String id = identifiant();
         final String mdp = motDePasse();
-        changerVue(Vues.avecEntete(new Label("Chiffrement de votre bulletin…")));
+        changerVue(Vues.avecEntete(Vues.attente("Chiffrement de votre bulletin…")));
         Task<String> tache = new Task<>() {
             @Override
             protected String call() throws IOException {
@@ -73,20 +69,15 @@ public class ElecteurApp extends EspaceApp {
         String motif = cause instanceof IOException && cause.getMessage() != null
                 ? cause.getMessage()
                 : "erreur inattendue, vous pouvez réessayer";
-        Button retour = new Button("Retour à l'accueil");
-        retour.setOnAction(e -> afficherEspace());
-        Label message = new Label("Votre vote n'a pas été enregistré : " + motif + ".");
-        message.setWrapText(true);
-        VBox vue = new VBox(10, message, retour);
-        vue.setPadding(new Insets(20));
-        changerVue(Vues.avecEntete(vue));
+        changerVue(Vues.avecEntete(
+                Vues.erreur("Votre vote n'a pas été enregistré : " + motif + ".", this::afficherEspace)));
     }
 
     /** Résultat d'un référendum clos (US-19), demandé à l'urne hors du fil JavaFX. */
     private void afficherResultat(ReferendumAffiche referendum) {
         final String id = identifiant();
         final String mdp = motDePasse();
-        changerVue(Vues.avecEntete(new Label("Chargement du résultat…")));
+        changerVue(Vues.avecEntete(Vues.attente("Chargement du résultat…")));
         Task<ReponseResultat> tache = new Task<>() {
             @Override
             protected ReponseResultat call() throws IOException {

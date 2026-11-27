@@ -85,3 +85,16 @@ message ReponseListeReferendums {
   repeated ReferendumOuvert referendums = 1;
   string erreur = 2;
 }
+
+// Scrutateurs qui ont publié une clé encore inutilisée : l'administrateur choisit parmi eux le
+// scrutateur d'un nouveau référendum. Réservé aux administrateurs.
+message DemandeClesPubliees {
+  string identifiant = 1;
+  string mot_de_passe = 2;
+}
+
+// erreur n'est renseignée que si la demande est refusée.
+message ReponseClesPubliees {
+  repeated string scrutateurs = 1;
+  string erreur = 2;
+}
