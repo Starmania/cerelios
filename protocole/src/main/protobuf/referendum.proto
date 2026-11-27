@@ -75,9 +75,13 @@ message ReferendumOuvert {
   // Deux réponses, codées 0 et 1 selon leur place.
   repeated string reponses = 3;
   bytes cle = 4;
-  // Clos : on n'y vote plus. L'électeur le voit une fois le résultat publié, le scrutateur
-  // désigné dès la clôture, pour le dépouiller.
+  // Clos : on n'y vote plus. L'électeur le voit dès la clôture, pour savoir où en est le
+  // dépouillement, et le scrutateur désigné aussi, pour le dépouiller.
   bool clos = 5;
+  // En secondes depuis le 1er janvier 1970 UTC.
+  int64 date_fin = 6;
+  // Clos et déchiffré : son résultat peut être consulté.
+  bool resultat_publie = 7;
 }
 
 // erreur n'est renseignée que si la demande est refusée.
