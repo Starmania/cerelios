@@ -13,6 +13,7 @@ import fr.cerelios.protocole.messages.DemandeAgregat;
 import fr.cerelios.protocole.messages.DemandeDechiffrement;
 import fr.cerelios.protocole.messages.DemandeListeReferendums;
 import fr.cerelios.protocole.messages.DemandeResultat;
+import fr.cerelios.protocole.messages.EtatResultat;
 import fr.cerelios.protocole.messages.Message;
 import fr.cerelios.protocole.messages.ReferendumOuvert;
 import fr.cerelios.protocole.messages.ReponseAgregat;
@@ -140,17 +141,62 @@ class DepouillementTest {
     }
 
     @Test
-    void unReferendumClosEstProposeAuScrutateurPuisAuxElecteursUneFoisPublie()
+    void unReferendumClosEstProposeAuScrutateurEtAuxElecteursAvecSonEtat()
             throws DechiffrementImpossibleException {
         assertEquals(Optional.of(false), Optional.ofNullable(proposes("david", "d4vid").get(referundum.id())));
         horloge.regleHorloge(fin.plusSeconds(1));
 
         assertEquals(Boolean.TRUE, proposes("david", "d4vid").get(referundum.id()));
-        assertFalse(proposes("bob", "b0b").containsKey(referundum.id()));
+        // L'électeur le voit dès la clôture, sans résultat, pour savoir que le dépouillement est en cours.
+        assertEquals(Boolean.TRUE, proposes("bob", "b0b").get(referundum.id()));
+        assertFalse(propose("bob", "b0b").getResultatPublie());
 
         deposer();
 
-        assertEquals(Boolean.TRUE, proposes("bob", "b0b").get(referundum.id()));
+        assertTrue(propose("bob", "b0b").getResultatPublie());
+    }
+
+    // Le vote est ouvert : le résultat viendra après la date de fin, sans information partielle.
+    @Test
+    void pendantLeVoteLeResultatAnnonceLaDateDeFinEtRienDAutre() {
+        ReponseResultat reponse = consulter("bob", "b0b");
+
+        assertFalse(reponse.getDisponible());
+        assertEquals(EtatResultat.ETAT_VOTE_EN_COURS, reponse.getEtat());
+        assertEquals("Référendum en cours : le résultat sera disponible après sa date de fin", reponse.getErreur());
+        assertEquals(fin.getEpochSecond(), reponse.getDateFin());
+        assertSansInformationPartielle(reponse);
+    }
+
+    // Clos mais pas encore déchiffré : le dépouillement est en cours.
+    @Test
+    void apresLaClotureEtAvantLeDechiffrementLeDepouillementEstEnCours() {
+        horloge.regleHorloge(fin.plusSeconds(1));
+
+        ReponseResultat reponse = consulter("bob", "b0b");
+
+        assertFalse(reponse.getDisponible());
+        assertEquals(EtatResultat.ETAT_DEPOUILLEMENT_EN_COURS, reponse.getEtat());
+        assertTrue(reponse.getErreur().startsWith("Dépouillement en cours"), reponse.getErreur());
+        assertSansInformationPartielle(reponse);
+    }
+
+    private static void assertSansInformationPartielle(ReponseResultat reponse) {
+        assertEquals(0, reponse.getVoixCount());
+        assertEquals(0, reponse.getNombreBulletins());
+        assertEquals("", reponse.getReponseMajoritaire());
+        assertEquals("", reponse.getMessage());
+    }
+
+    private ReferendumOuvert propose(String identifiant, String motDePasse) {
+        DemandeListeReferendums demande = DemandeListeReferendums.newBuilder()
+                .setIdentifiant(identifiant)
+                .setMotDePasse(motDePasse)
+                .build();
+        return serveur.traiterMessage(Message.newBuilder().setDemandeListeReferendums(demande).build())
+                .getReponseListeReferendums().getReferendumsList().stream()
+                .filter(r -> r.getId().equals(referundum.id()))
+                .findFirst().orElseThrow();
     }
 
     @Test

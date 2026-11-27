@@ -15,6 +15,7 @@ import fr.cerelios.protocole.messages.DemandeListeReferendums;
 import fr.cerelios.protocole.messages.DemandeNouveauMotDePasse;
 import fr.cerelios.protocole.messages.DemandePublicationCle;
 import fr.cerelios.protocole.messages.DemandeResultat;
+import fr.cerelios.protocole.messages.EtatResultat;
 import fr.cerelios.protocole.messages.Message;
 import fr.cerelios.protocole.messages.ReferendumOuvert;
 import fr.cerelios.protocole.messages.ReponseAgregat;
@@ -145,7 +146,8 @@ public class ServeurUrne extends ServeurSocket {
 
     /**
      * Référendums ouverts, pour voter, puis les référendums clos qui concernent le demandeur :
-     * l'électeur voit ceux dont le résultat est publié, le scrutateur ceux qu'il doit dépouiller.
+     * l'électeur les voit tous, pour savoir si le résultat est publié ou si le dépouillement est en
+     * cours, le scrutateur ceux qu'il doit dépouiller.
      */
     private ReponseListeReferendums lister(DemandeListeReferendums demande) {
         ReponseListeReferendums.Builder reponse = ReponseListeReferendums.newBuilder();
@@ -160,7 +162,7 @@ public class ServeurUrne extends ServeurSocket {
             boolean clos = r.verifFini();
             // Critère 1 d'US-07 : un référendum ouvert n'est proposé que si l'on n'y a pas encore voté.
             boolean visible = !clos && !r.aEmarge(demande.getIdentifiant())
-                    || clos && electeur && r.resultat().isPresent()
+                    || clos && electeur
                     || clos && scrutateur && organisateur.scrutateur(r.id()).filter(demande.getIdentifiant()::equals).isPresent();
             if (visible) {
                 reponse.addReferendums(ReferendumOuvert.newBuilder()
@@ -168,7 +170,9 @@ public class ServeurUrne extends ServeurSocket {
                         .setQuestion(r.question().intitule())
                         .addAllReponses(r.question().reponses())
                         .setCle(ByteString.copyFrom(r.cle().toByteArray()))
-                        .setClos(clos));
+                        .setClos(clos)
+                        .setDateFin(r.dateFin().getEpochSecond())
+                        .setResultatPublie(clos && r.resultat().isPresent()));
             }
         }
         return reponse.build();
@@ -204,13 +208,24 @@ public class ServeurUrne extends ServeurSocket {
         if (referundum.isEmpty()) {
             return reponse.setErreur(REFERENDUM_INCONNU).build();
         }
+        reponse.setDateFin(referundum.get().dateFin().getEpochSecond());
+        // Rien d'autre tant que le résultat n'est pas publié : aucune information partielle.
+        if (!referundum.get().verifFini()) {
+            return reponse.setEtat(EtatResultat.ETAT_VOTE_EN_COURS)
+                    .setErreur("Référendum en cours : le résultat sera disponible après sa date de fin")
+                    .build();
+        }
         Optional<Resultat> publie = referundum.get().resultat();
         if (publie.isEmpty()) {
-            return reponse.setErreur("Le résultat n'est pas encore publié").build();
+            return reponse.setEtat(EtatResultat.ETAT_DEPOUILLEMENT_EN_COURS)
+                    .setErreur("Dépouillement en cours : le résultat sera publié dès que le scrutateur"
+                            + " aura déchiffré l'urne")
+                    .build();
         }
         Resultat resultat = publie.get();
         Question question = referundum.get().question();
         reponse.setDisponible(true)
+            .setEtat(EtatResultat.ETAT_PUBLIE)
             .setQuestion(question.intitule())
             .addAllReponses(question.reponses())
             .addVoix(resultat.voixReponse0())
