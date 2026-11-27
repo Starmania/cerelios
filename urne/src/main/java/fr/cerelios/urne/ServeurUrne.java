@@ -4,6 +4,7 @@ import com.google.protobuf.ByteString;
 import fr.cerelios.crypto.Elgamal.Chiffre;
 import fr.cerelios.protocole.ServeurSocket;
 import fr.cerelios.protocole.messages.DemandeAgregat;
+import fr.cerelios.protocole.messages.DemandeClesPubliees;
 import fr.cerelios.protocole.messages.DemandeConnexion;
 import fr.cerelios.protocole.messages.DemandeDechiffrement;
 import fr.cerelios.protocole.messages.DemandeDepot;
@@ -14,6 +15,7 @@ import fr.cerelios.protocole.messages.DemandeResultat;
 import fr.cerelios.protocole.messages.Message;
 import fr.cerelios.protocole.messages.ReferendumOuvert;
 import fr.cerelios.protocole.messages.ReponseAgregat;
+import fr.cerelios.protocole.messages.ReponseClesPubliees;
 import fr.cerelios.protocole.messages.ReponseConnexion;
 import fr.cerelios.protocole.messages.ReponseDechiffrement;
 import fr.cerelios.protocole.messages.ReponseDepot;
@@ -61,6 +63,8 @@ public class ServeurUrne extends ServeurSocket {
             case DEMANDE_PUBLICATION_CLE ->
                 reponse.setReponsePublicationCle(publierCle(requete.getDemandePublicationCle()));
             case DEMANDE_LANCEMENT -> reponse.setReponseLancement(lancer(requete.getDemandeLancement()));
+            case DEMANDE_CLES_PUBLIEES ->
+                reponse.setReponseClesPubliees(clesPubliees(requete.getDemandeClesPubliees()));
             case DEMANDE_LISTE_REFERENDUMS ->
                 reponse.setReponseListeReferendums(lister(requete.getDemandeListeReferendums()));
             case DEMANDE_DEPOT -> reponse.setReponseDepot(deposer(requete.getDemandeDepot()));
@@ -99,6 +103,14 @@ public class ServeurUrne extends ServeurSocket {
         } catch (IllegalArgumentException e) {
             return reponse.setErreur(e.getMessage()).build();
         }
+    }
+
+    private ReponseClesPubliees clesPubliees(DemandeClesPubliees demande) {
+        ReponseClesPubliees.Builder reponse = ReponseClesPubliees.newBuilder();
+        if (!aLeRole(demande.getIdentifiant(), demande.getMotDePasse(), Role.ADMINISTRATEUR)) {
+            return reponse.setErreur(COMPTE_NON_AUTORISE).build();
+        }
+        return reponse.addAllScrutateurs(organisateur.scrutateursPrets()).build();
     }
 
     private ReponseLancement lancer(DemandeLancement demande) {

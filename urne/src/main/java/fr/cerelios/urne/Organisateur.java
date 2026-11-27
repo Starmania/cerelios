@@ -52,6 +52,11 @@ public class Organisateur {
         cles.put(scrutateur, cle);
     }
 
+    /** Scrutateurs qui ont publié une clé encore inutilisée, par ordre alphabétique. */
+    public synchronized List<String> scrutateursPrets() {
+        return cles.keySet().stream().sorted().toList();
+    }
+
     /** Vrai si {@code scrutateur} a publié une clé qui n'a pas encore servi. */
     public synchronized boolean aUneClePubliee(String scrutateur) {
         return cles.containsKey(scrutateur);

@@ -38,5 +38,7 @@ message Message {
     ReponseAgregat reponse_agregat = 16;
     DemandeDechiffrement demande_dechiffrement = 17;
     ReponseDechiffrement reponse_dechiffrement = 18;
+    DemandeClesPubliees demande_cles_publiees = 31;
+    ReponseClesPubliees reponse_cles_publiees = 32;
   }
 }
