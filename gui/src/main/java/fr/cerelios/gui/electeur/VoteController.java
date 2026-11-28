@@ -48,8 +48,8 @@ public class VoteController {
         voter.disableProperty().bind(groupe.selectedToggleProperty().isNull());
         voter.setOnAction(e -> {
             int valeur = (Integer) groupe.getSelectedToggle().getUserData();
-            // TODO : chiffrer le bulletin et l'envoyer à l'urne
-            surVote.accept(valeur); // retour à l'accueil
+            // Le bulletin est chiffré sur ce poste puis déposé dans l'urne (ElecteurApp.voter).
+            surVote.accept(valeur);
         });
 
         Button retour = new Button("Retour");

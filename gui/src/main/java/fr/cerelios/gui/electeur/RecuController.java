@@ -1,8 +1,8 @@
 package fr.cerelios.gui.electeur;
 
 import fr.cerelios.gui.ReferendumAffiche;
+import fr.cerelios.gui.Vues;
 import java.time.Instant;
-import javafx.geometry.Insets;
 import javafx.geometry.Pos;
 import javafx.scene.Parent;
 import javafx.scene.control.Button;
@@ -45,6 +45,7 @@ public class RecuController {
         quand.setWrapText(true);
 
         Button copier = new Button("Copier le reçu");
+        copier.getStyleClass().add("bouton-secondaire");
         copier.setOnAction(e -> {
             ClipboardContent contenu = new ClipboardContent();
             contenu.putString(recu);
@@ -53,15 +54,21 @@ public class RecuController {
         });
 
         Button retour = new Button("Retour à l'accueil");
+        retour.getStyleClass().add("bouton-principal");
         retour.setDefaultButton(true);
         retour.setOnAction(e -> surRetour.run());
 
         HBox boutons = new HBox(10, copier, retour);
         boutons.setAlignment(Pos.CENTER_RIGHT);
 
-        VBox racine = new VBox(10, new Label("Votre vote a été enregistré."), new Label("Votre reçu :"),
+        Label titre = new Label("Votre vote a été enregistré");
+        titre.getStyleClass().add("titre-page");
+        Label libelle = new Label("Votre reçu");
+        libelle.getStyleClass().add("libelle-champ");
+        explication.getStyleClass().add("sous-titre");
+        message.getStyleClass().add("sous-titre");
+        VBox racine = Vues.carte(titre, libelle,
                 champ, explication, quand, boutons, message);
-        racine.setPadding(new Insets(20));
         return racine;
     }
 }

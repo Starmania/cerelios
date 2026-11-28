@@ -45,5 +45,7 @@ message Message {
     ReponseListeComptes reponse_liste_comptes = 22;
     DemandeNouveauMotDePasse demande_nouveau_mot_de_passe = 23;
     ReponseNouveauMotDePasse reponse_nouveau_mot_de_passe = 24;
+    DemandeClesPubliees demande_cles_publiees = 31;
+    ReponseClesPubliees reponse_cles_publiees = 32;
   }
 }
