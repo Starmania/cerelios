@@ -18,6 +18,10 @@ Maven n'a pas besoin d'être installé : le script `mvnw` télécharge la bonne 
 
 Utiliser `./mvnw` plutôt que `mvn` : le Maven des paquets Debian et Ubuntu fait échouer la génération protobuf.
 
+## Attaques
+
+Les attaques qui réussissent sur la version de base (bulletin qui vaut 50 voix, bulletin recopié, rejoué, urne qui fait déchiffrer un bulletin isolé, scrutateur qui publie un faux résultat) sont décrites dans [docs/attaques.md](docs/attaques.md), chacune avec son jeu d'essai dans le module `attaques`.
+
 ## Messages réseau
 
 Les messages échangés par socket sont décrits en [Protocol Buffers](https://protobuf.dev) dans `protocole/src/main/protobuf/`. Les classes Java correspondantes sont générées à la compilation dans `protocole/target/generated-sources/` et ne sont pas versionnées.
