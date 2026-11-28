@@ -119,6 +119,27 @@ class AttaquesVersionDeBaseTest {
         assertEquals(Optional.of(new Resultat(2, 1, 1)), nouveau.resultat());
     }
 
+    // A3 : l'urne fait déchiffrer un bulletin isolé au lieu de l'agrégat.
+    @Test
+    void a3LUrneApprendLeVoteDUnElecteurSansQueLeScrutateurSenApercoive() throws Exception {
+        A3UrneMalveillante[] urne = new A3UrneMalveillante[1];
+        Banc banc = new Banc(b -> urne[0] = new A3UrneMalveillante(b.authentification, b.organisateur));
+        Referundum referundum = banc.lancer();
+        Chiffre alice = banc.voter(referundum, "alice", 1);
+        banc.voter(referundum, "bob", 0);
+        banc.voter(referundum, "carole", 0);
+        Banc.attendreLaCloture(referundum);
+
+        urne[0].viser(alice);
+        ReponseDechiffrement reponse = banc.depouillerHonnetement(referundum, 2);
+
+        // L'urne connaît le vote d'alice…
+        assertEquals(Optional.of(1), urne[0].voteAppris());
+        // … et le résultat publié est juste : pour le scrutateur, une simple erreur passagère.
+        assertTrue(reponse.getAccepte());
+        assertEquals(Optional.of(new Resultat(3, 2, 1)), referundum.resultat());
+    }
+
     // A5 : le scrutateur publie le résultat de son choix.
     @Test
     void a5LeScrutateurFaitPublierLeResultatQuIlVeut() throws Exception {

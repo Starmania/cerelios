@@ -15,6 +15,7 @@ Quand une parade sera en place, son test devra échouer, et son assertion sera i
 | A1  | Un bulletin qui vaut 50 voix                | Un électeur    | Il décide seul du résultat                |
 | A7  | Recopier le bulletin d'un autre             | Un électeur    | Le vote de la victime compte deux fois    |
 | A8  | Rejouer un bulletin d'un ancien référendum  | Un électeur    | Le dépouillement est bloqué, ou le vote est faussé |
+| A3  | Faire déchiffrer un bulletin isolé          | L'urne         | Le vote d'un électeur, en secret          |
 | A5  | Publier un faux résultat                    | Le scrutateur  | Le résultat de son choix                  |
 
 Rappel du calcul : un vote $m \in \{0, 1\}$ est chiffré en $(u, v) = (g^r, g^m \cdot y^r)$, où $y$ est la clé publique du référendum et $r$ un aléa. L'urne multiplie les bulletins entre eux, ce qui additionne les votes, et le scrutateur déchiffre le produit avec sa clé secrète $x$ : $g^{\text{somme}} = v / u^x$.
@@ -56,6 +57,18 @@ Rappel du calcul : un vote $m \in \{0, 1\}$ est chiffré en $(u, v) = (g^r, g^m 
 - Refuser une clé publique déjà utilisée.
 - En attendant la preuve, l'urne peut refuser un bulletin identique à un bulletin publié d'un ancien référendum ; mais comme pour A7, un bulletin remaquillé passerait.
 
+## A3 : l'urne fait déchiffrer un bulletin isolé
+
+**Scénario.** L'urne est malveillante (ou piratée). Quand le scrutateur demande l'agrégat, elle lui envoie à la place le bulletin d'Alice, avec le bon nombre de bulletins. Le scrutateur le déchiffre et renvoie le nombre de Oui : 1. L'urne connaît maintenant le vote d'Alice. Elle répond « erreur temporaire, réessayez », puis donne le vrai agrégat au second essai.
+
+**Ce qu'obtient l'attaquant.** Le vote d'un électeur, en secret. Le résultat publié est juste, et le scrutateur n'a vu qu'une erreur passagère. En répétant, l'urne peut apprendre le vote de chacun.
+
+**Pourquoi ça marche.** Le scrutateur reçoit un couple $(u, v)$ sans moyen de savoir que c'est le produit de tous les bulletins.
+
+**Parades possibles.**
+- Le scrutateur recalcule lui-même l'agrégat à partir de la liste publiée des bulletins, et refuse de déchiffrer s'il ne correspond pas. C'est la parade la plus simple.
+- Le scrutateur ne déchiffre qu'une fois par référendum, et signale tout nouvel essai demandé par l'urne.
+
 ## A5 : le scrutateur publie un faux résultat
 
 **Scénario.** Le scrutateur ne déchiffre rien : il envoie directement à l'urne le nombre de Oui qu'il veut.
@@ -74,5 +87,5 @@ Pour mémoire : l'écoute du réseau est parée par TLS, avec vérification du c
 
 ## Questions pour le client
 
-1. Quelles parades voulez-vous voir réalisées en priorité ? La plus simple est le refus d'une clé déjà utilisée (A8, variante).
+1. Quelles parades voulez-vous voir réalisées en priorité ? Les plus simples sont le recalcul de l'agrégat par le scrutateur (A3) et le refus d'une clé déjà utilisée (A8, variante).
 2. Les preuves (A1, A7, A5) sont prévues au semestre 2 : faut-il en avancer une ?

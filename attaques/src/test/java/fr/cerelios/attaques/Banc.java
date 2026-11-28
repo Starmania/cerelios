@@ -50,9 +50,15 @@ final class Banc {
 
     /** Banc avec l'urne honnête de la version de base. */
     Banc() {
+        this(null);
+    }
+
+    /** Banc dont l'urne est {@code urne} ; nulle, l'urne honnête. */
+    Banc(Function<Banc, ServeurUrne> urne) {
         authentification.inscrire(SCRUTATEUR, MDP_SCRUTATEUR, Set.of(Role.SCRUTATEUR));
         authentification.inscrire(MECHANT, MDP_MECHANT, Set.of(Role.ELECTEUR));
-        this.urne = new UrneOuverte(authentification, organisateur)::envoyer;
+        ServeurUrne serveur = urne == null ? new UrneOuverte(authentification, organisateur) : urne.apply(this);
+        this.urne = serveur instanceof UrneOuverte ouverte ? ouverte::envoyer : envoyeur(serveur);
     }
 
     /** Lance un référendum chiffré avec la clé du scrutateur, ouvert quelques secondes. */
@@ -120,6 +126,13 @@ final class Banc {
 
     Message envoyer(Message requete) {
         return urne.apply(requete);
+    }
+
+    private static Function<Message, Message> envoyeur(ServeurUrne serveur) {
+        if (serveur instanceof A3UrneMalveillante malveillante) {
+            return malveillante::traiterMessage;
+        }
+        throw new IllegalArgumentException("Urne inconnue du banc : " + serveur.getClass());
     }
 
     /** L'urne honnête, dont le banc appelle directement le traitement des messages. */
