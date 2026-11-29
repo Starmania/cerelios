@@ -8,9 +8,11 @@ import fr.cerelios.crypto.Groupe;
 import fr.cerelios.protocole.messages.CompteInscrit;
 import fr.cerelios.protocole.messages.DemandeInscription;
 import fr.cerelios.protocole.messages.DemandeListeComptes;
+import fr.cerelios.protocole.messages.DemandeNouveauMotDePasse;
 import fr.cerelios.protocole.messages.Message;
 import fr.cerelios.protocole.messages.ReponseInscription;
 import fr.cerelios.protocole.messages.ReponseListeComptes;
+import fr.cerelios.protocole.messages.ReponseNouveauMotDePasse;
 import fr.cerelios.protocole.messages.RoleCompte;
 import java.util.List;
 import java.util.Set;
@@ -89,6 +91,29 @@ class InscriptionServeurTest {
 
         assertFalse(reponse.getAcceptee());
         assertTrue(authentification.compte("carole").isEmpty());
+    }
+
+    @Test
+    void seulUnAdministrateurDemandeUnNouveauMotDePasse() {
+        inscrire("admin", "adm1n", "carole", RoleCompte.ROLE_ELECTEUR);
+        String ancien = boite.dernierMotDePasse("carole@exemple.fr");
+
+        assertEquals("Compte non autorisé", renouveler("bob", "b0b", "carole").getErreur());
+        assertTrue(authentification.authentifier("carole", ancien).isPresent());
+
+        ReponseNouveauMotDePasse reponse = renouveler("admin", "adm1n", "carole");
+        assertTrue(reponse.getEnvoye(), reponse.getErreur());
+        assertTrue(authentification.authentifier("carole", ancien).isEmpty());
+        assertTrue(authentification.authentifier("carole", boite.dernierMotDePasse("carole@exemple.fr")).isPresent());
+    }
+
+    private ReponseNouveauMotDePasse renouveler(String identifiant, String motDePasse, String compte) {
+        return serveur.traiterMessage(Message.newBuilder().setDemandeNouveauMotDePasse(
+                DemandeNouveauMotDePasse.newBuilder()
+                        .setIdentifiant(identifiant)
+                        .setMotDePasse(motDePasse)
+                        .setCompte(compte)).build())
+                .getReponseNouveauMotDePasse();
     }
 
     private ReponseInscription inscrire(String identifiant, String motDePasse, String compte, RoleCompte role) {

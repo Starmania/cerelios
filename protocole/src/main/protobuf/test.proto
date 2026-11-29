@@ -43,5 +43,7 @@ message Message {
     ReponseInscription reponse_inscription = 20;
     DemandeListeComptes demande_liste_comptes = 21;
     ReponseListeComptes reponse_liste_comptes = 22;
+    DemandeNouveauMotDePasse demande_nouveau_mot_de_passe = 23;
+    ReponseNouveauMotDePasse reponse_nouveau_mot_de_passe = 24;
   }
 }

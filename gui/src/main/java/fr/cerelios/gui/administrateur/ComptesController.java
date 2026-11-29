@@ -4,6 +4,7 @@ import fr.cerelios.protocole.ClientSocket;
 import fr.cerelios.protocole.messages.CompteInscrit;
 import fr.cerelios.protocole.messages.DemandeInscription;
 import fr.cerelios.protocole.messages.DemandeListeComptes;
+import fr.cerelios.protocole.messages.DemandeNouveauMotDePasse;
 import fr.cerelios.protocole.messages.Message;
 import fr.cerelios.protocole.messages.ReponseInscription;
 import fr.cerelios.protocole.messages.ReponseListeComptes;
@@ -31,7 +32,8 @@ import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 
 /**
- * Comptes des salariés, vus par l'administrateur : inscription d'un salarié et liste des comptes.
+ * Comptes des salariés, vus par l'administrateur : inscription d'un salarié, liste des comptes et
+ * envoi d'un nouveau mot de passe à qui a perdu le sien.
  * L'administrateur ne choisit ni ne voit aucun mot de passe : l'urne le tire et l'envoie elle-même
  * au salarié par mail.
  */
@@ -50,6 +52,7 @@ public class ComptesController {
     private final CheckBox administrateur = new CheckBox("Administrateur");
     private final Label retour = new Label();
     private final Button boutonInscrire = new Button("Inscrire");
+    private final Button boutonNouveau = new Button("Envoyer un nouveau mot de passe");
     private final ListView<CompteInscrit> liste = new ListView<>();
 
     public ComptesController(String identifiant, String motDePasse) {
@@ -106,13 +109,51 @@ public class ComptesController {
                 champ("Rôles", new HBox(14, electeur, scrutateur, administrateur)),
                 retour,
                 boutons,
-                champ("Comptes inscrits", liste));
+                champ("Comptes inscrits", liste),
+                boutonsCompte());
         carte.getStyleClass().add("carte");
         carte.setPrefWidth(500);
         carte.setMaxWidth(Region.USE_PREF_SIZE);
         carte.setMaxHeight(Region.USE_PREF_SIZE);
         charger();
         return carte;
+    }
+
+    private HBox boutonsCompte() {
+        boutonNouveau.getStyleClass().add("bouton-secondaire");
+        boutonNouveau.disableProperty().bind(liste.getSelectionModel().selectedItemProperty().isNull());
+        boutonNouveau.setOnAction(e -> nouveauMotDePasse());
+        HBox boutons = new HBox(10, boutonNouveau);
+        boutons.setAlignment(Pos.CENTER_RIGHT);
+        return boutons;
+    }
+
+    /** L'ancien mot de passe cesse aussitôt de fonctionner ; le nouveau part par mail. */
+    private void nouveauMotDePasse() {
+        CompteInscrit compte = liste.getSelectionModel().getSelectedItem();
+        if (compte == null) {
+            return;
+        }
+        retour.setVisible(false);
+        executer(() -> {
+            Message rep = client.envoyer(Message.newBuilder().setDemandeNouveauMotDePasse(
+                    DemandeNouveauMotDePasse.newBuilder()
+                            .setIdentifiant(identifiant)
+                            .setMotDePasse(motDePasse)
+                            .setCompte(compte.getIdentifiant())).build());
+            if (!rep.hasReponseNouveauMotDePasse()) {
+                throw new IOException("Réponse inattendue de l'urne");
+            }
+            return rep.getReponseNouveauMotDePasse();
+        }, r -> {
+            if (r.getEnvoye()) {
+                afficher("Nouveau mot de passe envoyé à " + compte.getIdentifiant()
+                        + " ; l'ancien ne fonctionne plus.", false);
+            } else {
+                afficher("Nouveau mot de passe pour " + compte.getIdentifiant() + " : " + r.getErreur(), true);
+            }
+            charger();
+        }, "Envoi impossible");
     }
 
     static String decrire(CompteInscrit compte) {
