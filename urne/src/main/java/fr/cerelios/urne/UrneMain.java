@@ -1,42 +1,53 @@
 package fr.cerelios.urne;
 
-import fr.cerelios.crypto.Elgamal;
 import fr.cerelios.crypto.Groupe;
 import fr.cerelios.protocole.Tls;
-
 import java.io.IOException;
 import java.net.ServerSocket;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.GeneralSecurityException;
-import java.util.Arrays;
-import java.util.Set;
+import java.sql.SQLException;
 import java.util.logging.Logger;
-import java.util.stream.Collectors;
 import javax.net.ssl.SSLContext;
 
 /**
- * Point de lancement de l'urne : comptes lus dans un fichier, organisateur et
- * serveur TCP.
+ * Point de lancement de l'urne : base des comptes, messagerie, organisateur et serveur TCP.
+ *
+ * <p>Réglages, par propriétés système :
+ *
+ * <ul>
+ *   <li>{@code cerelios.port} : port d'écoute (8080) ;
+ *   <li>{@code cerelios.base} : fichier SQLite des comptes ({@code donnees/comptes.db}) ;
+ *   <li>{@code cerelios.admin.identifiant} et {@code cerelios.admin.mail} : administrateur créé au
+ *       premier lancement ({@code admin}, et l'adresse est obligatoire tant qu'aucun compte n'existe) ;
+ *   <li>{@code cerelios.smtp.*} et la variable {@code CERELIOS_SMTP_MDP} : serveur de mail, voir
+ *       {@link MessagerieSmtp.Reglages#depuisLesProprietes()} ;
+ *   <li>{@code cerelios.tls.mdp} : mot de passe des magasins de certificats.
+ * </ul>
  */
 public final class UrneMain {
 
     private static final Logger JOURNAL = Logger.getLogger(UrneMain.class.getName());
     private static final Groupe GROUPE = Groupe.RFC_3526;
     private static final int PORT_PAR_DEFAUT = 8080;
-    private static final String FICHIER_COMPTES_PAR_DEFAUT = "comptes.txt";
+    private static final String BASE_PAR_DEFAUT = "donnees/comptes.db";
 
     private UrneMain() {
     }
 
-    public static void main(String[] args) throws IOException, InterruptedException, GeneralSecurityException {
+    public static void main(String[] args)
+            throws IOException, InterruptedException, GeneralSecurityException, SQLException {
         int port = Integer.getInteger("cerelios.port", PORT_PAR_DEFAUT);
-        Path fichierComptes = Path.of(System.getProperty("cerelios.comptes", FICHIER_COMPTES_PAR_DEFAUT));
-
-        Authentification authentification = new Authentification();
-        int nombre = chargerComptes(authentification, fichierComptes);
-        JOURNAL.info(nombre + " compte(s) chargé(s) depuis " + fichierComptes.toAbsolutePath());
+        Path fichierBase = Path.of(System.getProperty("cerelios.base", BASE_PAR_DEFAUT));
         SSLContext tls = contexteTls();
+
+        MessagerieSmtp.Reglages reglages = MessagerieSmtp.Reglages.depuisLesProprietes();
+        JOURNAL.info("Serveur de mail : " + reglages);
+        BaseComptes base = new BaseComptes(fichierBase);
+        Authentification authentification = new Authentification(base);
+        JOURNAL.info(authentification.comptes().size() + " compte(s) dans " + fichierBase.toAbsolutePath());
+        Inscriptions inscriptions = new Inscriptions(authentification, new MessagerieSmtp(reglages));
+        initialiserAdministrateur(authentification, inscriptions);
 
         // Les scrutateurs viennent chercher l'agrégat et déposent leur déchiffrement partiel
         // (DemandeAgregat, DemandeDechiffrement) : l'urne n'a qu'à noter la clôture.
@@ -46,7 +57,7 @@ public final class UrneMain {
 
         Organisateur organisateur = new Organisateur(GROUPE, scrutateurs);
 
-        ServeurUrne serveur = new ServeurUrne(port, authentification, organisateur) {
+        ServeurUrne serveur = new ServeurUrne(port, authentification, organisateur, inscriptions) {
             @Override
             protected ServerSocket creerEcoute(int port) throws IOException {
                 return Tls.ecoute(tls, port);
@@ -55,13 +66,35 @@ public final class UrneMain {
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             try {
                 serveur.close();
-            } catch (IOException e) {
+                base.close();
+            } catch (IOException | SQLException e) {
                 JOURNAL.warning("Fermeture du serveur : " + e.getMessage());
             }
         }));
 
         JOURNAL.info("Urne démarrée sur le port " + serveur.ouvrir());
         serveur.demarrer();
+    }
+
+    /**
+     * Au premier lancement, crée l'administrateur et lui envoie son mot de passe.
+     *
+     * @throws IllegalStateException si aucun compte n'existe et que l'adresse manque, ou si le mail
+     *     de l'administrateur n'a pas pu partir : sans lui, personne ne pourrait inscrire de compte
+     */
+    private static void initialiserAdministrateur(Authentification authentification, Inscriptions inscriptions) {
+        String identifiant = System.getProperty("cerelios.admin.identifiant", "admin");
+        String adresse = System.getProperty("cerelios.admin.mail", "");
+        if (authentification.aucunCompte() && adresse.isBlank()) {
+            throw new IllegalStateException("Premier lancement : aucun compte. Donnez l'adresse de l'administrateur"
+                    + " avec -Dcerelios.admin.mail=... pour lui envoyer son mot de passe.");
+        }
+        inscriptions.initialiserAdministrateur(identifiant, adresse).ifPresent(envoi -> {
+            if (!envoi.envoye()) {
+                throw new IllegalStateException("Administrateur " + identifiant + " : " + envoi.erreur());
+            }
+            JOURNAL.info("Administrateur " + identifiant + " : mot de passe envoyé par mail");
+        });
     }
 
     /**
@@ -80,47 +113,6 @@ public final class UrneMain {
         Tls.Certificats certificats = Tls.preparerCertificatLocal(Path.of("certificats"), motDePasse);
         JOURNAL.info("Magasin de confiance des clients : " + certificats.confiance().toAbsolutePath());
         return Tls.contexteServeur(certificats.magasin(), motDePasse);
-    }
-
-    /**
-     * Inscrit les comptes du fichier, une ligne par compte :
-     * {@code identifiant:motdepasse:ROLE1,ROLE2}.
-     * Les lignes vides et celles qui commencent par # sont ignorées.
-     *
-     * @return le nombre de comptes inscrits
-     * @throws IllegalArgumentException si une ligne est invalide (le numéro de
-     *                                  ligne est indiqué)
-     */
-    private static int chargerComptes(Authentification authentification, Path fichier) throws IOException {
-        if (!Files.isReadable(fichier)) {
-            throw new IllegalArgumentException("Fichier des comptes introuvable : " + fichier.toAbsolutePath()
-                    + " (lance l'urne depuis la racine du projet ou utilise -Dcerelios.comptes=...)");
-        }
-        int nombre = 0;
-        int numero = 0;
-        for (String brute : Files.readAllLines(fichier)) {
-            numero++;
-            String ligne = brute.trim();
-            if (ligne.isEmpty() || ligne.startsWith("#")) {
-                continue;
-            }
-            String[] parties = ligne.split(":", 3);
-            if (parties.length != 3 || parties[0].isBlank() || parties[1].isEmpty()) {
-                throw new IllegalArgumentException(
-                        "Ligne " + numero + " invalide (attendu identifiant:motdepasse:ROLES)");
-            }
-            try {
-                Set<Role> roles = Arrays.stream(parties[2].split(","))
-                        .map(String::trim)
-                        .map(Role::valueOf)
-                        .collect(Collectors.toSet());
-                authentification.inscrire(parties[0].trim(), parties[1], roles);
-            } catch (IllegalArgumentException e) {
-                throw new IllegalArgumentException("Ligne " + numero + " : " + e.getMessage(), e);
-            }
-            nombre++;
-        }
-        return nombre;
     }
 
 }

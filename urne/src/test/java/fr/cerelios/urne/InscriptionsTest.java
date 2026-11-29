@@ -1,0 +1,112 @@
+package fr.cerelios.urne;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.nio.file.Path;
+import java.util.Optional;
+import java.util.Set;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+class InscriptionsTest {
+
+    private final Authentification authentification = new Authentification();
+    private final BoiteDeTest boite = new BoiteDeTest();
+    private final Inscriptions inscriptions = new Inscriptions(authentification, boite);
+
+    // Le compte est créé, le mot de passe ne passe que par le mail.
+    @Test
+    void lInscriptionCreeLeCompteEtEnvoieSonMotDePasseAuSalarie() {
+        Inscriptions.Envoi envoi = inscriptions.inscrire("alice", "alice@exemple.fr", Set.of(Role.ELECTEUR));
+
+        assertTrue(envoi.envoye(), envoi.erreur());
+        assertEquals(1, boite.envoyes.size());
+        String motDePasse = boite.dernierMotDePasse("alice@exemple.fr");
+        assertEquals(Optional.of(Set.of(Role.ELECTEUR)), authentification.authentifier("alice", motDePasse));
+        assertTrue(authentification.compte("alice").orElseThrow().motDePasseValide());
+    }
+
+    @Test
+    void unIdentifiantDejaInscritEstRefuse() {
+        inscriptions.inscrire("alice", "alice@exemple.fr", Set.of(Role.ELECTEUR));
+
+        IllegalArgumentException refus = assertThrows(IllegalArgumentException.class,
+                () -> inscriptions.inscrire("alice", "autre@exemple.fr", Set.of(Role.ELECTEUR)));
+
+        assertEquals("Identifiant déjà inscrit : alice", refus.getMessage());
+        // Aucun second mail : le mot de passe d'alice n'a pas changé.
+        assertEquals(1, boite.envoyes.size());
+    }
+
+    @Test
+    void uneAdresseOuUnIdentifiantInvalidesSontRefuses() {
+        assertThrows(IllegalArgumentException.class,
+                () -> inscriptions.inscrire("alice", "pas-une-adresse", Set.of(Role.ELECTEUR)));
+        assertThrows(IllegalArgumentException.class,
+                () -> inscriptions.inscrire("alice\nfaux", "alice@exemple.fr", Set.of(Role.ELECTEUR)));
+        assertThrows(IllegalArgumentException.class,
+                () -> inscriptions.inscrire("alice", "alice@exemple.fr", Set.of()));
+        assertTrue(authentification.aucunCompte());
+    }
+
+    @Test
+    void auPremierLancementLAdministrateurEstCreeEtRecoitSonMotDePasse() {
+        Optional<Inscriptions.Envoi> envoi = inscriptions.initialiserAdministrateur("admin", "admin@exemple.fr");
+
+        assertTrue(envoi.orElseThrow().envoye());
+        String motDePasse = boite.dernierMotDePasse("admin@exemple.fr");
+        assertEquals(Optional.of(Set.of(Role.ADMINISTRATEUR)), authentification.authentifier("admin", motDePasse));
+        // Au lancement suivant, rien n'est refait.
+        assertEquals(Optional.empty(), inscriptions.initialiserAdministrateur("admin", "admin@exemple.fr"));
+        assertEquals(1, boite.envoyes.size());
+    }
+
+    @Test
+    void siLeMailDeLAdministrateurNEstPasPartiIlEstRenvoyeAuLancementSuivant() {
+        boite.enPanne = true;
+        assertFalse(inscriptions.initialiserAdministrateur("admin", "admin@exemple.fr").orElseThrow().envoye());
+        assertFalse(authentification.compte("admin").orElseThrow().motDePasseValide());
+
+        boite.enPanne = false;
+        assertTrue(inscriptions.initialiserAdministrateur("admin", "").orElseThrow().envoye());
+        String motDePasse = boite.dernierMotDePasse("admin@exemple.fr");
+        assertTrue(authentification.authentifier("admin", motDePasse).isPresent());
+    }
+
+    // Les comptes survivent à un redémarrage de l'urne.
+    @Test
+    void lesComptesSontConservesDUnLancementALAutre(@TempDir Path dossier) throws Exception {
+        Path fichier = dossier.resolve("donnees/comptes.db");
+        String motDePasse;
+        try (BaseComptes base = new BaseComptes(fichier)) {
+            Inscriptions premier = new Inscriptions(new Authentification(base), boite);
+            premier.inscrire("alice", "alice@exemple.fr", Set.of(Role.ELECTEUR, Role.SCRUTATEUR));
+            motDePasse = boite.dernierMotDePasse("alice@exemple.fr");
+        }
+
+        try (BaseComptes base = new BaseComptes(fichier)) {
+            Authentification apres = new Authentification(base);
+            assertEquals(Optional.of(Set.of(Role.ELECTEUR, Role.SCRUTATEUR)),
+                    apres.authentifier("alice", motDePasse));
+            assertEquals("alice@exemple.fr", apres.compte("alice").orElseThrow().adresse());
+            assertThrows(IllegalArgumentException.class,
+                    () -> apres.creerCompte("alice", "x@exemple.fr", Set.of(Role.ELECTEUR)));
+        }
+    }
+
+    @Test
+    void laBaseNeContientPasLeMotDePasse(@TempDir Path dossier) throws Exception {
+        Path fichier = dossier.resolve("comptes.db");
+        try (BaseComptes base = new BaseComptes(fichier)) {
+            new Inscriptions(new Authentification(base), boite)
+                    .inscrire("alice", "alice@exemple.fr", Set.of(Role.ELECTEUR));
+        }
+        String motDePasse = boite.dernierMotDePasse("alice@exemple.fr");
+
+        byte[] contenu = java.nio.file.Files.readAllBytes(fichier);
+        assertFalse(new String(contenu, java.nio.charset.StandardCharsets.ISO_8859_1).contains(motDePasse));
+    }
+}
