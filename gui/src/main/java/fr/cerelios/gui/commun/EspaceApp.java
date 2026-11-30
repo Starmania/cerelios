@@ -30,9 +30,9 @@ public abstract class EspaceApp extends Application {
 
     protected abstract void afficherEspace();
 
-    /** Lit {@code cerelios-client.properties} (adresse de l'urne, magasin de confiance) avant tout échange. */
-    @Override
-    public void init() {
+    // Lu au chargement de la classe, avant les champs des applications : certaines créent leur
+    // client réseau dès leur construction, avec l'adresse de l'urne lue dans ce fichier.
+    static {
         Configuration.charger(Configuration.CLIENT);
     }
 
