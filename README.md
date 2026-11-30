@@ -45,6 +45,10 @@ La clé secrète du scrutateur reste sur son poste, dans `~/.cerelios/cles/<iden
 
 Tant qu'un scrutateur a une clé en attente ou un référendum à dépouiller, l'urne refuse de lui envoyer un nouveau mot de passe : sa clé, chiffrée avec l'ancien, deviendrait illisible.
 
+## Attaques
+
+Les attaques qui réussissent sur la version de base (bulletin qui vaut 50 voix, bulletin recopié, rejoué, urne qui fait déchiffrer un bulletin isolé, scrutateur qui publie un faux résultat) sont décrites dans [docs/attaques.md](docs/attaques.md), chacune avec son jeu d'essai dans le module `attaques`.
+
 ## Messages réseau
 
 Les messages échangés par socket sont décrits en [Protocol Buffers](https://protobuf.dev) dans `protocole/src/main/protobuf/`. Les classes Java correspondantes sont générées à la compilation dans `protocole/target/generated-sources/` et ne sont pas versionnées.
