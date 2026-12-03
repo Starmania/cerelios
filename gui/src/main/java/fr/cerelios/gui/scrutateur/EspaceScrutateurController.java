@@ -144,8 +144,10 @@ public class EspaceScrutateurController {
         } else if (nouvel.agregat().isEmpty()) {
             etat.setText("Aucun bulletin : il n'y a rien à déchiffrer.");
         } else {
-            etat.setText("Référendum clos : déchiffrez l'agrégat des " + nouvel.nombreBulletins()
-                    + " bulletin" + (nouvel.nombreBulletins() > 1 ? "s" : "") + " pour publier le résultat.");
+            int n = nouvel.nombreBulletins();
+            String pluriel = n > 1 ? "s" : "";
+            etat.setText("Référendum clos, " + n + " bulletin" + pluriel + " reçu" + pluriel
+                    + " : déchiffrez leur agrégat pour publier le résultat.");
         }
         agregat.setText(nouvel.agregat()
                 .map(a -> "Agrégat publié : u = " + DepouillementClient.abreger(a.u())
