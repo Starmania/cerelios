@@ -27,6 +27,7 @@ import javafx.scene.control.Label;
 import javafx.scene.control.ListCell;
 import javafx.scene.control.ListView;
 import javafx.scene.control.TextField;
+import javafx.scene.layout.FlowPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
@@ -106,7 +107,7 @@ public class ComptesController {
                 new VBox(4, titre, explication),
                 champ("Identifiant", champCompte),
                 champ("Adresse mail", champAdresse),
-                champ("Rôles", new HBox(14, electeur, scrutateur, administrateur)),
+                champ("Rôles", roles()),
                 retour,
                 boutons,
                 champ("Comptes inscrits", liste),
@@ -154,6 +155,13 @@ public class ComptesController {
             }
             charger();
         }, "Envoi impossible");
+    /** Les cases des rôles passent à la ligne plutôt que d'être tronquées dans une fenêtre étroite. */
+    private FlowPane roles() {
+        FlowPane roles = new FlowPane(14, 6, electeur, scrutateur, administrateur);
+        for (CheckBox c : new CheckBox[] {electeur, scrutateur, administrateur}) {
+            c.setMinWidth(Region.USE_PREF_SIZE);
+        }
+        return roles;
     }
 
     static String decrire(CompteInscrit compte) {
