@@ -39,6 +39,7 @@ public final class Vues {
         entete.getStyleClass().add("entete");
         entete.setAlignment(Pos.CENTER_LEFT);
 
+        sansCoupure(carte);
         BorderPane racine = new BorderPane(centre(carte));
         racine.setTop(entete);
         return racine;
@@ -73,5 +74,18 @@ public final class Vues {
         carte.setMaxWidth(Region.USE_PREF_SIZE);
         carte.setMaxHeight(Region.USE_PREF_SIZE);
         return carte;
+    }
+
+    /**
+     * Un texte qui passe à la ligne garde la hauteur de toutes ses lignes. Sans cela, JavaFX le
+     * réduit à une ligne terminée par « … » dès que la fenêtre est petite.
+     */
+    static void sansCoupure(Node noeud) {
+        if (noeud instanceof Label texte && texte.isWrapText()) {
+            texte.setMinHeight(Region.USE_PREF_SIZE);
+        }
+        if (noeud instanceof Parent parent) {
+            parent.getChildrenUnmodifiable().forEach(Vues::sansCoupure);
+        }
     }
 }

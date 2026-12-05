@@ -82,6 +82,7 @@ public class AdminController {
         chargerScrutateurs();
 
         finPrevue.getStyleClass().add("sous-titre");
+        finPrevue.setWrapText(true);
         champDuree.textProperty().addListener((o, avant, apres) -> majFinPrevue());
         majFinPrevue();
 
