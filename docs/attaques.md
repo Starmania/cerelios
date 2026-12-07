@@ -10,13 +10,18 @@ Chaque attaque a un jeu d'essai qui **réussit** aujourd'hui, dans [`AttaquesVer
 
 Quand une parade sera en place, son test devra échouer, et son assertion sera inversée.
 
-| #   | Attaque                                     | Attaquant      | Ce qu'il obtient                          |
-| --- | ------------------------------------------- | -------------- | ----------------------------------------- |
-| A1  | Un bulletin qui vaut 50 voix                | Un électeur    | Il décide seul du résultat                |
-| A7  | Recopier le bulletin d'un autre             | Un électeur    | Le vote de la victime compte deux fois    |
-| A8  | Rejouer un bulletin d'un ancien référendum  | Un électeur    | Le dépouillement est bloqué, ou le vote est faussé |
-| A3  | Faire déchiffrer un bulletin isolé          | L'urne         | Le vote d'un électeur, en secret          |
-| A5  | Publier un faux résultat                    | Le scrutateur  | Le résultat de son choix                  |
+Les attaques sont classées selon les trois garanties que le client a déclarées indispensables au sprint 0 : **secret du vote**, **un salarié, une voix**, **pas de tiers tout-puissant**.
+
+| Garantie violée | #   | Attaque | Attaquant | Ce qu'il obtient |
+| --- | --- | --- | --- | --- |
+| Un salarié, une voix | A1  | Un bulletin qui vaut 50 voix | Un électeur | Il décide seul du résultat |
+| Un salarié, une voix | A7  | Recopier le bulletin d'un autre | Un électeur | Le vote de la victime compte deux fois |
+| Un salarié, une voix | A8  | Rejouer un bulletin d'un ancien référendum | Un électeur | Le dépouillement est bloqué, ou le vote est faussé |
+| Un salarié, une voix ; pas de tiers tout-puissant | A6 | Voter pour les abstentionnistes | L'urne | Autant de voix qu'il y a d'abstentionnistes |
+| Secret du vote ; pas de tiers tout-puissant | A3 | Faire déchiffrer un bulletin isolé | L'urne | Le vote d'un électeur, en secret |
+| Pas de tiers tout-puissant | A5 | Publier un faux résultat | Le scrutateur | Le résultat de son choix |
+
+Deux autres attaques du dossier sont déjà parées : A10 (paramètres faibles, secret du vote) et A11 (écoute du réseau) ; voir [la fin de ce document](#déjà-parées--a10-et-a11).
 
 Rappel du calcul : un vote $m \in \{0, 1\}$ est chiffré en $(u, v) = (g^r, g^m \cdot y^r)$, où $y$ est la clé publique du référendum et $r$ un aléa. L'urne multiplie les bulletins entre eux, ce qui additionne les votes, et le scrutateur déchiffre le produit avec sa clé secrète $x$ : $g^{\text{somme}} = v / u^x$.
 
@@ -57,6 +62,18 @@ Rappel du calcul : un vote $m \in \{0, 1\}$ est chiffré en $(u, v) = (g^r, g^m 
 - Refuser une clé publique déjà utilisée.
 - En attendant la preuve, l'urne peut refuser un bulletin identique à un bulletin publié d'un ancien référendum ; mais comme pour A7, un bulletin remaquillé passerait.
 
+## A6 : l'urne vote pour les abstentionnistes
+
+**Scénario.** Juste avant la date de fin, l'urne regarde sa liste d'émargement : elle sait quels salariés n'ont pas voté. Pour chacun, elle chiffre un Oui avec la clé publique du référendum, ajoute le bulletin et émarge le salarié. Elle n'a pas besoin de leur mot de passe : c'est elle qui vérifie les mots de passe.
+
+**Ce qu'obtient l'attaquant.** Autant de voix qu'il y a d'abstentionnistes. Dans le test, deux Non contre un Oui deviennent trois Oui contre deux Non, avec deux abstentionnistes. Avec 40 % d'abstention, l'urne décide du résultat ; elle peut aussi n'en ajouter que quelques-uns pour faire basculer un scrutin serré.
+
+**Pourquoi personne ne s'en aperçoit.** Les bulletins ajoutés sont des chiffrés valides de 0 ou 1. Chaque bulletin correspond à un électeur émargé. Les abstentionnistes n'ont pas de reçu à vérifier, et la liste d'émargement n'est pas publiée.
+
+**Parades possibles.**
+- Publier la liste d'émargement à la clôture : chaque abstentionniste vérifie qu'il n'y figure pas. Simple, mais efficace seulement si les gens vont regarder, et la liste de qui a voté est une donnée personnelle (RGPD).
+- Faire signer chaque bulletin par l'électeur, avec une clé que l'urne ne connaît pas, créée par une autorité séparée : c'est la défense de Belenios. L'urne ne peut plus fabriquer un bulletin au nom de quelqu'un. C'est une nouvelle brique cryptographique, comme celles mises de côté jusqu'au semestre 2 : à décider avec le client.
+
 ## A3 : l'urne fait déchiffrer un bulletin isolé
 
 **Scénario.** L'urne est malveillante (ou piratée). Quand le scrutateur demande l'agrégat, elle lui envoie à la place le bulletin d'Alice, avec le bon nombre de bulletins. Le scrutateur le déchiffre et renvoie le nombre de Oui : 1. L'urne connaît maintenant le vote d'Alice. Elle répond « erreur temporaire, réessayez », puis donne le vrai agrégat au second essai.
@@ -81,11 +98,15 @@ Rappel du calcul : un vote $m \in \{0, 1\}$ est chiffré en $(u, v) = (g^r, g^m 
 - Le scrutateur joint une preuve que son déchiffrement est correct (preuve de Chaum-Pedersen : le même $x$ relie $y = g^x$ et $u^x$), vérifiable par l'urne et par n'importe qui. C'est la parade du dossier d'analyse, prévue au semestre 2.
 - Plusieurs scrutateurs : un seul ne peut plus choisir le résultat.
 
-## A11 : écouter le réseau (déjà paré)
+## Déjà parées : A10 et A11
 
-Pour mémoire : l'écoute du réseau est parée par TLS, avec vérification du certificat de l'urne. Le test [`A11EcouteReseauTest`](../attaques/src/test/java/fr/cerelios/attaques/A11EcouteReseauTest.java) montre qu'un relais placé entre le client et l'urne ne lit ni l'identifiant, ni le mot de passe, ni le bulletin.
+**A10 : des paramètres faibles cassent le secret du vote.** Si le groupe de calcul est trop petit ou mal choisi, le logarithme discret devient calculable et le chiffré ne cache plus le vote ; à Moscou en 2019, des clés Elgamal trop courtes ont été cassées en une vingtaine de minutes. Un chiffré hors du sous-groupe peut aussi faire fuir de l'information ou fausser l'agrégat. La version actuelle utilise un groupe standard publié de 2048 bits (RFC 3526, voir [crypto/GROUPE.md](../crypto/GROUPE.md)) et refuse tout bulletin ou toute clé hors du sous-groupe. Ce choix diffère du sujet, où le scrutateur tire lui-même p et g à chaque KeyGen : **il est à faire valider par le client**.
+
+**A11 : écouter le réseau.** Parée par TLS, avec vérification du certificat de l'urne, ce que le client a validé. Le test [`A11EcouteReseauTest`](../attaques/src/test/java/fr/cerelios/attaques/A11EcouteReseauTest.java) montre qu'un relais placé entre le client et l'urne ne lit ni l'identifiant, ni le mot de passe, ni le bulletin.
 
 ## Questions pour le client
 
-1. Quelles parades voulez-vous voir réalisées en priorité ? Les plus simples sont le recalcul de l'agrégat par le scrutateur (A3) et le refus d'une clé déjà utilisée (A8, variante).
+1. Quelles parades voulez-vous voir réalisées en priorité ? Les plus simples sont le recalcul de l'agrégat par le scrutateur (A3), le refus d'une clé déjà utilisée (A8, variante) et la publication de la liste d'émargement (A6).
 2. Les preuves (A1, A7, A5) sont prévues au semestre 2 : faut-il en avancer une ?
+3. La garantie « pas de tiers tout-puissant » (sprint 0) n'est pas tenue : l'urne et le scrutateur unique peuvent fausser le résultat (A3, A5, A6). Ses parades (plusieurs scrutateurs, preuves, signature des bulletins) sont celles que vous avez mises de côté le 18/11 : quand voulez-vous la traiter ?
+4. Validez-vous le groupe standard fixe (A10) à la place du KeyGen du sujet ?
