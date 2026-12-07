@@ -155,6 +155,8 @@ public class ComptesController {
             }
             charger();
         }, "Envoi impossible");
+    }
+
     /** Les cases des rôles passent à la ligne plutôt que d'être tronquées dans une fenêtre étroite. */
     private FlowPane roles() {
         FlowPane roles = new FlowPane(14, 6, electeur, scrutateur, administrateur);
