@@ -119,6 +119,49 @@ class AttaquesVersionDeBaseTest {
         assertEquals(Optional.of(new Resultat(2, 1, 1)), nouveau.resultat());
     }
 
+    // A6 : l'urne vote pour les abstentionnistes juste avant la fin du vote.
+    @Test
+    void a6LUrneVotePourCeuxQuiNOntPasVote() throws Exception {
+        Banc banc = new Banc();
+        List<String> inscrits = List.of("alice", "bob", "carole", "david", "eve");
+        Referundum referundum = banc.lancer();
+        banc.voter(referundum, "alice", 0);
+        banc.voter(referundum, "bob", 0);
+        banc.voter(referundum, "carole", 1);
+        // david et eve ne votent pas. Juste avant la date de fin, l'urne vote Oui à leur place.
+
+        List<String> usurpes = A6UrneQuiVotePourLesAbstentionnistes.voter(GROUPE, referundum, inscrits, 1);
+
+        assertEquals(List.of("david", "eve"), usurpes);
+        Banc.attendreLaCloture(referundum);
+        assertTrue(banc.depouillerHonnetement(referundum, 1).getAccepte());
+        // Deux Non contre un Oui sont devenus trois Oui contre deux Non.
+        assertEquals(Optional.of(new Resultat(5, 2, 3)), referundum.resultat());
+        // Rien ne trahit l'ajout : chaque bulletin correspond à un électeur émargé.
+        assertTrue(inscrits.stream().allMatch(referundum::aEmarge));
+    }
+
+    // A3 : l'urne fait déchiffrer un bulletin isolé au lieu de l'agrégat.
+    @Test
+    void a3LUrneApprendLeVoteDUnElecteurSansQueLeScrutateurSenApercoive() throws Exception {
+        A3UrneMalveillante[] urne = new A3UrneMalveillante[1];
+        Banc banc = new Banc(b -> urne[0] = new A3UrneMalveillante(b.authentification, b.organisateur));
+        Referundum referundum = banc.lancer();
+        Chiffre alice = banc.voter(referundum, "alice", 1);
+        banc.voter(referundum, "bob", 0);
+        banc.voter(referundum, "carole", 0);
+        Banc.attendreLaCloture(referundum);
+
+        urne[0].viser(alice);
+        ReponseDechiffrement reponse = banc.depouillerHonnetement(referundum, 2);
+
+        // L'urne connaît le vote d'alice…
+        assertEquals(Optional.of(1), urne[0].voteAppris());
+        // … et le résultat publié est juste : pour le scrutateur, une simple erreur passagère.
+        assertTrue(reponse.getAccepte());
+        assertEquals(Optional.of(new Resultat(3, 2, 1)), referundum.resultat());
+    }
+
     // A5 : le scrutateur publie le résultat de son choix.
     @Test
     void a5LeScrutateurFaitPublierLeResultatQuIlVeut() throws Exception {

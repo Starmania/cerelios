@@ -47,7 +47,7 @@ Tant qu'un scrutateur a une clé en attente ou un référendum à dépouiller, l
 
 ## Attaques
 
-Les attaques qui réussissent sur la version de base (bulletin qui vaut 50 voix, bulletin recopié, rejoué, scrutateur qui publie un faux résultat) sont décrites dans [docs/attaques.md](docs/attaques.md), chacune avec son jeu d'essai dans le module `attaques`.
+Les attaques qui réussissent sur la version de base (bulletin qui vaut 50 voix, bulletin recopié, rejoué, urne qui fait déchiffrer un bulletin isolé, scrutateur qui publie un faux résultat) sont décrites dans [docs/attaques.md](docs/attaques.md), chacune avec son jeu d'essai dans le module `attaques`.
 
 ## Messages réseau
 
