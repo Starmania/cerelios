@@ -4,7 +4,9 @@ Application client-serveur de vote électronique en Java — SAÉ S3.B.01, BUT I
 
 ## Comprendre l'application
 
+- [docs/quoi-et-pourquoi.md](docs/quoi-et-pourquoi.md) : ce que fait l'application et pourquoi, mécanisme par mécanisme.
 - [docs/certificats.md](docs/certificats.md) : comment l'urne prouve son identité, création et distribution du certificat.
+- [docs/attaques.md](docs/attaques.md) : les attaques qui réussissent sur la version de base.
 
 ## Prérequis
 
