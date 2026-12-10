@@ -2,6 +2,10 @@
 
 Application client-serveur de vote électronique en Java — SAÉ S3.B.01, BUT Informatique, IUT Montpellier-Sète.
 
+## Comprendre l'application
+
+- [docs/certificats.md](docs/certificats.md) : comment l'urne prouve son identité, création et distribution du certificat.
+
 ## Prérequis
 
 - JDK 21 ou plus récent
